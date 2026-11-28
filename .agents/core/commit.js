@@ -795,6 +795,7 @@ function main() {
   if (fileIdx < 0 && !inlineMsg) {
     try {
       fs.rmSync(msgFile);
+      console.log(`[commit] message file consumed: ${msgFile} removed (pass --file <path> to commit from a file that is kept).`);
     } catch {
       /* best-effort — a leftover msg file is harmless, it's overwritten next commit */
     }

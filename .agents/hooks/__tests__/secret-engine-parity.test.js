@@ -546,6 +546,13 @@ const REVIEW_CASES = [
     ['checksum assignment', 'cfg/lock.toml', j('checksum = "', HEX64, '"\n'), 'clean'],
     ['integrity-style digest', 'cfg/lock.json', j('{"digest": "', HEX64, '"}\n'), 'clean'],
     ['the toolkit render-state file', '.agents/render-state.json', j('  ".claude/agents/x.md": "', HEX64, '",\n'), 'clean'],
+    ['render-state hash of a file named sentry.md', '.agents/render-state.json', j('  ".claude/skills/s/references/semantics/sentry.md": "', HEX64, '",\n'), 'clean'],
+    ['control: a Sentry-named key set to 64 hex outside the ledger', 'cfg/app.env.txt', j('SENTRY_TOKEN=', HEX64, '\n'), 'detect'],
+    // vendor docs placeholders (Stripe and Sentry skills, 2026-11-28)
+    ['curl with a <<YOUR_SECRET_KEY>> placeholder', 'docs/charges.md', j('curl https://api.stripe.com/v1/refunds \\\n  -u "<<YOUR_SECRET', '_KEY>>:" \\\n'), 'clean'],
+    ['Ruby ENV[] reference', 'docs/apple.md', j('  auth_token', ': ENV["SENTRY_AUTH_TOKEN"],\n'), 'clean'],
+    ['Ruby ENV.fetch without a default', 'docs/apple.md', j('  auth_token', ': ENV.fetch("SENTRY_AUTH_TOKEN"),\n'), 'clean'],
+    ['control: Ruby ENV.fetch with a literal default', 'docs/apple.md', j('  auth_token', ': ENV.fetch("SENTRY_AUTH_TOKEN", "', PLAIN_PW, '"),\n'), 'detect'],
     ['SECRET_KEY set to hex', 'scripts/run.sh', j('SECRET_KEY=', HEX64, '\n'), 'detect'],
     ['a token field set to hex', 'cfg/app.json', j('{"token": "', HEX64, '"}\n'), 'detect'],
     ['access_token set to hex', 'cfg/app.yaml', j('access_token: ', HEX64, '\n'), 'detect'],

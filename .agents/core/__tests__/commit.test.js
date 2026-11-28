@@ -758,6 +758,8 @@ describe('commit.js main() — full commit against an isolated tmp repo (in-proc
     // The "[commit] done:" line was logged.
     const logged = logSpy.mock.calls.flat().join('\n');
     expect(logged).toMatch(/\[commit\] done:/);
+    // The deletion of the default message file is announced, so a chained command can't miss it.
+    expect(logged).toMatch(/\[commit\] message file consumed: .*\.commit-msg removed \(pass --file <path>/);
   });
 });
 

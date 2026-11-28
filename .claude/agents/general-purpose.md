@@ -128,6 +128,8 @@ Scan the top 2–3 hits; open the full `docs/.output/.memory/{category}/{id}.jso
 - `secret-scanner` blocks any Write/Edit, and every commit, that contains a secret — never write a live key/token, even into an example. Redact it.
 - `guardrail` blocks or confirms destructive Bash (`rm -rf`, force-push, history rewrites) — prefer `git rm`, scoped paths, and reversible commands.
 
+**Shell hazards:** quote a heredoc that carries Markdown or code (`<<'EOF'`), because an unquoted one runs every backticked span as a command; never run a bare `cat`, `read` or any command that waits on stdin, which hangs until the tool timeout; and chain dependent steps with `&&` so a failed step stops the ones after it (a tag or push run as a separate command lands on whatever HEAD is, even when the commit before it failed).
+
 ## Memory Inbox Protocol
 
 If during your work you discover something **unexpected and reusable** — a tool gotcha, an undocumented platform behavior, a constraint the spec didn't predict, a pattern worth repeating — capture it as a draft memory in the inbox **before reporting back**. Do not write straight into the curated store: the Main Agent reviews drafts and promotes the keepers. You do not need to be confident the insight is worth keeping.

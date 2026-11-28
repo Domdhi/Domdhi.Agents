@@ -15,6 +15,7 @@
     "fleet:diverge": "node tools/fleet.js diverge",
     "fleet:sync": "node tools/fleet.js sync",
     "fleet:release": "node tools/fleet.js release",
+    "skills:scan": "node tools/external-skills.js scan",
     "guardrail:stats": "node .claude/core/guardrail-stats.js",
     "memory:eval": "node .claude/core/memory-eval.js",
     "memory:stability": "node .claude/core/memory-stability.js",
