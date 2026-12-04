@@ -983,6 +983,8 @@ describe('real guardrail-rules.yaml — rm -rf autonomy exemptions', () => {
             'rm -rf TestResults/',
             'rm -rf ./TestResults/',
             'rm -rf testresults/',   // case-insensitive match
+            'rm -rf docs/.output/.state/work/2026-11-29/probe/',   // the sanctioned scratch area (2026-11-29)
+            'rm -r ./docs/.output/.state/work/probe',
         ]) {
             expect(act(cmd)).toBe('allow');
         }
@@ -995,6 +997,8 @@ describe('real guardrail-rules.yaml — rm -rf autonomy exemptions', () => {
         for (const cmd of [
             'rm -rf .output/',
             'rm -rf ./.output/',
+            'rm -rf docs/.output/',
+            'rm -rf docs/.output/.state/',
             'rm -rf .worktrees/',
             'rm -rf ./src',
             'rm -rf ~',

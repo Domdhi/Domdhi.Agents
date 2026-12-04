@@ -333,6 +333,41 @@ describe('AC3: WAVE_COLLISION, FILES_UNRESOLVED, FORWARD_OUTPUT, BUDGET', () => 
         expect(codes(result.errors)).toEqual(['BUDGET']);
     });
 
+    it('checkPlan_aScaffoldStoryCreatingConfigAndManifests_countsThemSeparatelyFromSource (2026-11-29)', () => {
+        const scaffold = ['package.json', 'tsconfig.json', '.prettierrc', 'eslint.config.js', '.editorconfig', '.gitignore', 'README.md', 'vite.config.ts', 'public/favicon.svg']
+            .map(p => `\`${p}\` (new)`);
+        const source = ['`src/main.ts` (new)', '`src/main.test.ts` (new)'];
+        const result = checkPlan(plan([{ id: 'F-1.1', wave: 1, files: [...scaffold, ...source].join(', '), budget: '0 modified, 11 created' }]));
+        expect(result.errors).toEqual([]);
+    });
+
+    it('checkPlan_threeCreatedSourceFilesBesideConfig_stillExceedsTheSourceCap', () => {
+        const files = ['`package.json` (new)', '`src/a.ts` (new)', '`src/b.ts` (new)', '`src/c.ts` (new)'].join(', ');
+        const result = checkPlan(plan([{ id: 'F-1.1', wave: 1, files, budget: '0 modified, 4 created' }]));
+        expect(codes(result.errors)).toEqual(['BUDGET']);
+        expect(result.errors[0].message).toMatch(/creates 3 source files; the cap is 2/);
+    });
+
+    it('checkPlan_aNewModuleWithItsBarrelAndTests_fitsTheBudget (2026-11-29)', () => {
+        const files = ['`src/domain/ledger/ledger.ts` (new)', '`src/domain/ledger/index.ts` (new)', '`src/domain/ledger/ledger.test.ts` (new)', '`src/domain/ledger/ledger.property.test.ts` (new)'].join(', ');
+        const result = checkPlan(plan([{ id: 'F-1.1', wave: 1, files, budget: '0 modified, 4 created' }]));
+        expect(find(result.errors, 'BUDGET')).toEqual([]);
+    });
+
+    it('checkPlan_fourNewTestFiles_exceedsTheTestCap', () => {
+        const files = Array.from({ length: 4 }, (_, i) => `\`src/a${i}.test.ts\` (new)`).join(', ');
+        const result = checkPlan(plan([{ id: 'F-1.1', wave: 1, files, budget: '0 modified, 4 created' }]));
+        expect(codes(result.errors)).toEqual(['BUDGET']);
+        expect(result.errors[0].message).toMatch(/creates 4 test files; the cap is 3/);
+    });
+
+    it('checkPlan_thirteenScaffoldFiles_exceedsTheScaffoldCap', () => {
+        const files = Array.from({ length: 13 }, (_, i) => `\`docs/page${i}.md\` (new)`).join(', ');
+        const result = checkPlan(plan([{ id: 'F-1.1', wave: 1, files, budget: '0 modified, 13 created' }]));
+        expect(codes(result.errors)).toEqual(['BUDGET']);
+        expect(result.errors[0].message).toMatch(/the cap is 12/);
+    });
+
     it('checkPlan_fiveModifiedAndTwoCreated_isWithinTheCaps', () => {
         const modified = Array.from({ length: 5 }, (_, i) => `\`.agents/core/m${i}.js\``);
         const created = Array.from({ length: 2 }, (_, i) => `\`.agents/core/n${i}.js\` (new)`);
@@ -611,6 +646,19 @@ describe('AC6 and AC7: CLI flags, severities and exit codes', () => {
             expect(json.waves).toEqual([['F-1.1'], ['F-1.2']]);
             expect(json.ready).toEqual(['F-1.1']);
         });
+    });
+
+    it('cli_anEpicChecklist_resolvesDependenciesOnTheEpicsBesideIt_doneOrNot', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-check-epics-'));
+        try {
+            const epic2 = path.join(dir, 'TODO_epic02_b.md');
+            const first = plan([{ id: 'F-1.1', wave: 1 }]);
+            fs.writeFileSync(epic2, plan([{ id: 'F-2.1', wave: 1, deps: 'F-1.1' }]));
+            fs.writeFileSync(path.join(dir, 'TODO_epic01_a.md'), first);
+            expect(JSON.parse(run(epic2, '--waves', '--open').stdout)).toEqual([]);
+            fs.writeFileSync(path.join(dir, 'TODO_epic01_a.md'), first.replace(/\| \[ \] \|/, '| [x] |').replace(/\* \[ \]/g, '* [x]'));
+            expect(JSON.parse(run(epic2, '--waves', '--open').stdout)).toEqual([['F-2.1']]);
+        } finally { fs.rmSync(dir, { recursive: true }); }
     });
 
     it('cli_errorFinding_exitsOne', () => {
@@ -908,7 +956,7 @@ describe('storyFiles: the reusable Files accessor', () => {
     const storyFiles = (...args) => planCheck().storyFiles(...args);
 
     it('storyFiles_exportedAlongsideTheOthers', () => {
-        expect(Object.keys(planCheck()).sort()).toEqual(['checkPlan', 'main', 'storyBlock', 'storyFiles']);
+        expect(Object.keys(planCheck()).sort()).toEqual(['checkPlan', 'isScaffoldPath', 'loadPathRules', 'main', 'ownerGate', 'storyBlock', 'storyFiles']);
     });
 
     it('storyFiles_inlineCommaListWithNew_returnsEveryPathAndFlags', () => {
@@ -1221,42 +1269,6 @@ describe('SF-2.2: /todo and create-project-epics-todo carry the After field (pro
     });
 });
 
-// ── SF-2.3: /run-todo derives its waves from plan-check (Main Agent authored wiring pins) ──────────────
-describe('SF-2.3 run-todo derived-waves wiring', () => {
-  const WF = path.resolve(__dirname, '../../skills/run-todo/references/workflow.md');
-  const wf = () => fs.readFileSync(WF, 'utf8');
-
-  it('computing a wave plan when the TODO has none calls plan-check --waves', () => {
-    const t = wf();
-    const at = t.indexOf('If no Wave Plan exists in the TODO');
-    expect(at).toBeGreaterThan(0);
-    expect(t.slice(at, at + 900)).toContain('node .claude/core/plan-check.js "{TODO_PATH}" --waves');
-  });
-
-  it('the structure validation calls plan-check instead of "a short script"', () => {
-    const t = wf();
-    expect(t).not.toContain('validate structure with a short script');
-    const at = t.indexOf('Validate the plan structure');
-    expect(at).toBeGreaterThan(0);
-    expect(t.slice(at, at + 900)).toContain('node .claude/core/plan-check.js "{TODO_PATH}" --strict');
-  });
-
-  it('the TaskList is built from the derived waves and the Wave Breakdown states the derivation', () => {
-    const t = wf();
-    const tasks = t.slice(t.indexOf('### Step 2: Build the TaskList'), t.indexOf('### Step 3: Write execution plan file'));
-    expect(tasks).toMatch(/derived waves/i);
-    expect(tasks).toContain('plan-check.js "{TODO_PATH}" --waves');
-    const breakdown = t.slice(t.indexOf('## Wave Breakdown'), t.indexOf('## File Ownership Matrix'));
-    expect(breakdown).toMatch(/Derived by `plan-check\.js --waves`/);
-  });
-
-  it('the wave stays the gate, review and commit unit: no next-wave story starts before its wave', () => {
-    const t = wf();
-    expect(t).toMatch(/The wave stays the gate, review and commit unit/);
-    expect(t).toMatch(/no story of a later wave is dispatched before that wave starts/i);
-  });
-});
-
 // ── SF-2.6: a worktree per overlapping writer (wiring pins, written before the prose) ──────────────────
 describe('SF-2.6 worktree wiring', () => {
   const WF = path.resolve(__dirname, '../../skills/run-todo/references/workflow.md');
@@ -1277,78 +1289,6 @@ describe('SF-2.6 worktree wiring', () => {
     const at = t.indexOf('Dev agent prompt template:');
     return t.slice(at, t.indexOf('**Model selection.**', at));
   };
-
-  it('the isolate list or a git-serial wave gives each writer in the group its own worktree; the others stay shared', () => {
-    const s = section();
-    expect(s).toContain('node .claude/core/plan-check.js "{TODO_PATH}"');
-    expect(s).toMatch(/`isolate` list/);
-    expect(s).toMatch(/`git-serial`/);
-    expect(s).toMatch(/one worktree per writer/i);
-    expect(s).toMatch(/otherwise[^.]*one shared tree and one writer per file/i);
-  });
-
-  it('worktrees are created explicitly from local HEAD, never origin default branch, and the Agent isolation parameter is not used', () => {
-    const s = section();
-    expect(s).toContain('git worktree add');
-    expect(s).toMatch(/git worktree add -b "[^"]+" "\{worktree path\}" HEAD/);
-    expect(s).toMatch(/wave's base commit[^.]*local HEAD/i);
-    expect(s).toMatch(/never[^.]*origin's default branch/i);
-    expect(s).toMatch(/unpushed/i);
-    expect(s).toContain('AGENTS_WORKTREE_ROOT');
-    expect(s).toContain('isolation: "worktree"');
-    expect(s).toMatch(/not used[^.]*base commit[^.]*(?:not verified|unverified)/i);
-  });
-
-  it('the dispatch prompt carries WORKTREE: {absolute path} and forbids every other absolute path; NO COMMITS is unchanged', () => {
-    const p = promptTemplate();
-    expect(p).toContain('WORKTREE: {absolute path of this writer\'s worktree, or "none" in the shared tree}');
-    expect(p).toMatch(/every other\s+absolute path is forbidden/i);
-    expect(p).toContain('NO COMMITS — do not `git add` or `git commit`. The orchestrator (Main Agent) owns');
-    expect(p).toContain('all commits: create and modify files only, then report your STATUS.');
-    expect(section()).toMatch(/WORKTREE: \{absolute path\}/);
-  });
-
-  it('integration is Main Agent only, sequential, merge or cherry-pick without committing, then the Step 5 gate and one Step 8f commit', () => {
-    const s = section();
-    expect(s).toMatch(/Integration is Main Agent only and sequential/);
-    expect(s).toContain('git cherry-pick --no-commit');
-    expect(s).toContain('git merge --no-commit --no-ff');
-    expect(s).toMatch(/never stash, reset or discard/i);
-    expect(s).toMatch(/Step 5 gate/);
-    expect(s).toMatch(/one Step 8f commit/);
-  });
-
-  it('gates run only in the main checkout and reviewers and research stay read-only in the shared tree', () => {
-    const s = section();
-    expect(s).toMatch(/gates run only in the main checkout/i);
-    expect(s).toMatch(/worktree-local receipt/i);
-    expect(s).toMatch(/reviewers and research[^.]*read-only in the shared tree/i);
-  });
-
-  it('the cost is stated and the rule applies only to overlapping writers', () => {
-    const s = section();
-    expect(s).toMatch(/dependency install/i);
-    expect(s).toMatch(/clean-baseline run/i);
-    expect(s).toMatch(/only to overlapping writers/i);
-  });
-
-  it('ac-verify check runs after integration in the main checkout (inert inside a worktree)', () => {
-    const s = section();
-    expect(s).toMatch(/`ac-verify\.js check`[^.]*after integration[^.]*main checkout/i);
-    const t = wf();
-    const b3 = t.slice(t.indexOf('#### Step 3b: Lift the freeze'), t.indexOf('#### Step 4: Handle agent statuses'));
-    expect(b3).toMatch(/worktree/i);
-    expect(b3).toMatch(/after integration/i);
-    expect(b3).toMatch(/exact absolute paths/i);
-  });
-
-  it('the earlier "separate worktrees may overlap" passages point at the section', () => {
-    const t = wf();
-    // A passage is a blank-line-separated paragraph (the prompt template wraps the sentence across lines).
-    const hits = t.split(/\n\s*\n/).filter(p => /Separate worktrees\s+may\s+overlap/i.test(p));
-    expect(hits.length).toBeGreaterThanOrEqual(2);
-    for (const passage of hits) expect(passage).toMatch(/Worktree\s+isolation/);
-  });
 
   it('using-git-worktrees gains a per-writer wave section: root from the worktree cwd, .worktreeinclude, pruning', () => {
     const k = skill();
@@ -1478,13 +1418,6 @@ describe('M1 --waves --open: the run dispatches only open stories of the current
         });
     });
 
-    // m1: the budget scaling counts open waves and open stories, not the whole graph.
-    it('m1_defaultBudgetScalesFromTheOpenWavesAndOpenStories', () => {
-        const wf = fs.readFileSync(path.resolve('.agents/skills/run-todo/references/workflow.md'), 'utf8');
-        const rule = wf.slice(wf.indexOf('**Set the Budget line when the plan is created'), wf.indexOf('Template:'));
-        expect(rule).toMatch(/`minutes` = 60 x open waves/);
-        expect(rule).toMatch(/`dispatches` = 8 x open stories/);
-    });
 });
 
 describe('M2 collisions and isolation for derived waves and for an exact set of stories', () => {
@@ -1613,106 +1546,7 @@ describe('Wave 6 review run-todo workflow pins', () => {
     };
     const isolation = () => section('##### Worktree isolation (overlapping writers only)', 'Dev agent prompt template:');
 
-    describe('M1 the derived waves are the open ones', () => {
-        it('phase0Step2AndPhase1Step2CallPlanCheckWithWavesOpen_andDropDoneBlockedDeferredAndLaterStories', () => {
-            const step2 = section('If no Wave Plan exists in the TODO', '### 3. Check for existing execution plan');
-            expect(step2).toContain('node .claude/core/plan-check.js "{TODO_PATH}" --waves --open --deps-from "{each sibling TODO of the feature}"');
-            expect(step2).toMatch(/never a `\[x\]`, `\[!\]`, deferred or later-slice story/);
-            expect(step2).toMatch(/`--later-approved` once the plan records the owner's go/);
-            expect(step2).toMatch(/A TODO that has its own Wave Plan runs that plan restricted the same way: drop the `\[x\]`, `\[!\]`, deferred and later-slice stories from each wave and the waves left empty/);
-            const tasks = section('### Step 2: Build the TaskList', '### Step 3: Write execution plan file');
-            expect(tasks).toContain('plan-check.js "{TODO_PATH}" --waves --open --deps-from "{each sibling TODO of the feature}"');
-            expect(tasks).toMatch(/derived waves, open stories only/);
-        });
-
-        it('theBudgetScalesFromOpenWavesAndOpenStories', () => {
-            const rule = section('**Set the Budget line when the plan is created', 'Template:');
-            expect(rule).toMatch(/`minutes` = 60 x open waves/);
-            expect(rule).toMatch(/`dispatches` = 8 x open stories/);
-            expect(rule).toMatch(/done, blocked and later-slice stories do not inflate it/);
-        });
-    });
-
-    describe('M2 isolation follows the wave the run really dispatches', () => {
-        it('theDecisionCallIsOverlapWithTheWaveStoryIds_notTheTodoWideIsolateList', () => {
-            const s = isolation();
-            expect(s).toContain('node .claude/core/plan-check.js "{TODO_PATH}" --overlap "{wave story IDs}" --deps-from "{each sibling TODO of the feature}"');
-            expect(s).toMatch(/covers a wave you merged or split|so a wave you merged or split, and a TODO with no declared waves, are covered/);
-            expect(s).toMatch(/`isolate` list[^.]*goes stale once you merge or split, so it is not the decision input/);
-        });
-    });
-
-    describe('M3 every release-slice, plan-check and story-checkpoint call passes the sibling TODOs', () => {
-        it('everyQuotedHelperCallCarriesDepsFrom', () => {
-            const calls = [...wf().matchAll(/node \.claude\/core\/(plan-check|story-checkpoint|release-slice)\.js ([^`\n]*)/g)];
-            expect(calls.length).toBeGreaterThanOrEqual(8);
-            const missing = calls.filter(([, , rest]) => !rest.includes('--deps-from')).map(([whole]) => whole);
-            expect(missing).toEqual([]);
-        });
-
-        it.each(['plan-check', 'story-checkpoint', 'release-slice'])('%s_isQuotedAtLeastOnce_soTheScanAboveCannotPassEmpty', (helper) => {
-            expect(wf()).toContain(`node .claude/core/${helper}.js `);
-        });
-
-        it('hashAndCheckUseTheSameListAndSayWhy', () => {
-            const t = wf();
-            const resume = t.slice(t.indexOf('### 3. Check for existing execution plan'), t.indexOf('### 4. Owner decisions'));
-            expect(resume).toMatch(/Use the same `--deps-from` list as the Step 8d `hash` that wrote the checkpoint; a different list hashes differently and reads `STALE_GREEN`/);
-            const entry = t.slice(t.indexOf('**8d. Update the execution plan file**'), t.indexOf('**8e.'));
-            expect(entry).toMatch(/story-checkpoint\.js hash "\{TODO_PATH\}" \{ID\} --deps-from "\{each sibling TODO of the feature\}"/);
-            expect(entry).toMatch(/the same `--deps-from` list as the resume `check`/);
-        });
-    });
-
     describe('M9 and m2 to m5 the worktree integration, cleanup and scratch branches', () => {
-        it('m2_gitSerialIsDefinedOnceAndItsWritersStillRunInParallelInWorktrees', () => {
-            const s = isolation();
-            expect(s).toMatch(/`git-serial` means two or more of the wave's stories run `git mv`, `git rm` or `git add`/);
-            expect(s).toMatch(/no helper computes it, Main Agent reads the stories' Files and AC/);
-            expect(s).toMatch(/Such writers still run in parallel, each in its own worktree, because each worktree has its own index/);
-            expect(wf()).not.toMatch(/git-serial waves run sequentially/);
-        });
-
-        it('m3_integrationWaitsForStatusTriage_andOnlyDoneWritersAreIntegrated', () => {
-            const s = isolation();
-            expect(s).toMatch(/after every writer of the group has reported and Step 4a has read its status/);
-            expect(s).toMatch(/Integrate only a `DONE` or `DONE_WITH_CONCERNS` writer; leave a `BLOCKED` writer's worktree in place until its story is triaged, and re-dispatch a `NEEDS_CONTEXT` writer into the same worktree path/);
-        });
-
-        it('m4_everyEditAfterIntegrationIsRestaged', () => {
-            expect(isolation()).toMatch(/after integration `git add -- \{path\}` every file Main Agent edits[^.]*`ship-check\.js verify` refuses `unstaged-code`/);
-        });
-
-        it('m5_aLeftoverScratchBranchIsDeletedOnlyWhenNoWorktreeHoldsIt', () => {
-            const s = isolation();
-            expect(s).toMatch(/A failure because the branch `wave-\{N\}-\{ID\}` already exists is a leftover of an interrupted wave: run `git worktree list`/);
-            expect(s).toMatch(/when none does, delete the branch with `git branch -D "wave-\{N\}-\{ID\}"` and create it again/);
-            const k = fs.readFileSync(path.resolve(__dirname, '../../skills/using-git-worktrees/SKILL.md'), 'utf8');
-            expect(k).toMatch(/A leftover scratch branch makes `git worktree add -b "wave-\{N\}-\{ID\}"` fail: check `git worktree list` first, and delete the branch with `git branch -D` only when no worktree holds it/);
-        });
-
-        it('m9_theSnapshotComparesStatusPorcelainWithTheReportedFiles_andAnUnreportedEditIsNeverDroppedUnseen', () => {
-            const s = isolation();
-            expect(s).toMatch(/First `git -C "\{worktree path\}" status --porcelain` and compare it with the writer's reported files plus the copied Step 2b tests/);
-            expect(s).toMatch(/is an unreported edit \(Step 4b failure mode 5\)[^.]*it is never dropped unseen/);
-        });
-
-        it('m9_cleanupDeletesTheCopiedTestsByExactPath_checksPorcelainIsEmpty_thenRemovesWithoutForce', () => {
-            const s = isolation();
-            const cleanup = s.slice(s.indexOf('- Clean up from the main checkout'));
-            const rm = cleanup.indexOf('`rm -- {path}`');
-            const porcelain = cleanup.indexOf('status --porcelain');
-            const remove = cleanup.indexOf('git worktree remove "{worktree path}"');
-            expect(rm).toBeGreaterThan(0);
-            expect(porcelain).toBeGreaterThan(rm);
-            expect(remove).toBeGreaterThan(porcelain);
-            expect(cleanup).toMatch(/never `rm -r` and never a glob/);
-            expect(cleanup).toMatch(/for each worktree this run created and no other/);
-            expect(cleanup).toMatch(/no `--force`: a worktree holding anything unaccounted for stays/);
-            expect(cleanup).toMatch(/git branch -D "wave-\{N\}-\{ID\}"/);
-            expect(cleanup).toMatch(/git worktree prune/);
-            expect(cleanup).not.toMatch(/git worktree remove --force|remove -f /);
-        });
 
         it('theSkillsPruneBulletSaysTheSameThing', () => {
             const k = fs.readFileSync(path.resolve(__dirname, '../../skills/using-git-worktrees/SKILL.md'), 'utf8');
@@ -1849,5 +1683,56 @@ describe('M9 the documented worktree sequence works against real git', () => {
         t.ok(t.main, 'worktree', 'add', '-q', '-b', 'wave-1-F-1.1', again, 'HEAD');
 
         expect(fs.existsSync(path.join(again, 'a.js'))).toBe(true);
+    });
+});
+
+describe('UNWRITABLE_FILE: a story may not list a file no agent may write (2026-11-29)', () => {
+    const dirs = [];
+    afterEach(() => { while (dirs.length) fs.rmSync(dirs.pop(), { recursive: true, force: true }); });
+    function projectWithShippedRules() {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-check-rules-'));
+        dirs.push(root);
+        fs.mkdirSync(path.join(root, '.claude'), { recursive: true });
+        fs.copyFileSync(path.resolve('.agents/config/guardrail-rules.yaml'), path.join(root, '.claude', 'guardrail-rules.yaml'));
+        return root;
+    }
+
+    it('reports secrets, the guardrail override and scan suppressions at planning time', () => {
+        const pathRules = planCheck().loadPathRules(projectWithShippedRules());
+        const files = '`.env` (new), `.claude/guardrail-rules.project.yaml`, `.betterleaksignore`';
+        const result = checkPlan(plan([{ id: 'F-1.1', wave: 1, files, budget: '2 modified, 1 created' }]), { pathRules });
+        expect(find(result.errors, 'UNWRITABLE_FILE').map(e => e.message.match(/lists (\S+),/)[1])).toEqual(['.env', '.claude/guardrail-rules.project.yaml', '.betterleaksignore']);
+    });
+
+    it('accepts lint and format configs, ordinary code and lockfiles the package manager writes', () => {
+        const pathRules = planCheck().loadPathRules(projectWithShippedRules());
+        const files = '`.prettierrc` (new), `eslint.config.js` (new), `.editorconfig` (new), `package.json`, `pnpm-lock.yaml`, `package-lock.json`, `src/a.ts`';
+        const result = checkPlan(plan([{ id: 'F-1.1', wave: 1, files, budget: '4 modified, 3 created' }]), { pathRules });
+        expect(find(result.errors, 'UNWRITABLE_FILE')).toEqual([]);
+    });
+
+    it('is skipped when the project has no guardrail rules', () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-check-norules-'));
+        dirs.push(root);
+        expect(planCheck().loadPathRules(root)).toBeNull();
+    });
+});
+
+describe('owner-gated stories leave the open waves (2026-11-29)', () => {
+    it('an Owner-gated field or an owner-gated Ownership line removes the story, and its dependant waits', () => {
+        const text = plan([{ id: 'F-1.1', wave: 1 }, { id: 'F-1.2', wave: 1 }, { id: 'F-1.3', wave: 2, deps: 'Story F-1.2' }, { id: 'F-1.4', wave: 1 }])
+            .replace('* **Story F-1.2 (S): Title F-1.2**\n', '* **Story F-1.2 (S): Title F-1.2**\n  * **Owner-gated:** the owner creates the developer account\n')
+            .replace('* **Story F-1.4 (S): Title F-1.4**\n', '* **Story F-1.4 (S): Title F-1.4**\n  * **Ownership:** production the owner (owner-gated; DNS change); tests none\n');
+        const result = checkPlan(text);
+        expect(result.ownerGated).toEqual([
+            { id: 'F-1.2', gate: 'the owner creates the developer account' },
+            { id: 'F-1.4', gate: 'production the owner (owner-gated; DNS change); tests none' },
+        ]);
+        expect(result.openWaves.flat()).toEqual(['F-1.1']);
+        expect(result.waiting).toEqual([{ id: 'F-1.3', on: 'F-1.2' }]);
+    });
+
+    it('ownerGate ignores an ordinary Ownership line', () => {
+        expect(planCheck().ownerGate('* **Story A (S): x**\n  * **Ownership:** production general-purpose; tests qa-engineer\n')).toBeNull();
     });
 });

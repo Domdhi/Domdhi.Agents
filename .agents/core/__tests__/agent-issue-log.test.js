@@ -682,8 +682,6 @@ describe('SF-4.2 workflow wiring', () => {
   const CALL = /node \.claude\/core\/agent-issue-log\.js add\b/;
 
   const sites = [
-    ['run-todo', 'run-todo 8c (Log agent issues)', () => between(read('run-todo'), /\*\*8c\. Log agent issues/, /\*\*8d\./)],
-    ['do', 'do 9c (Log agent issues)', () => between(read('do'), /### 9c\. Log agent issues/, /\*\*Attribution ledger|\n### \d/)],
     ['run-tests', 'run-tests rule 10 (Log agent issues)', () => between(read('run-tests'), /^10\. Log agent issues/m, /\n11\. /)],
   ];
 
@@ -701,7 +699,7 @@ describe('SF-4.2 workflow wiring', () => {
     expect(text).toContain('docs/.output/evolution/agents/');
   });
 
-  it.each(sites.slice(0, 2))('%s_logAgentIssuesStep_nolongerCarriesTheHandWrittenIssueTable', (_skill, _label, section) => {
+  it.each(sites.slice(0, 1))('%s_logAgentIssuesStep_nolongerCarriesTheHandWrittenIssueTable', (_skill, _label, section) => {
     const text = section();
 
     expect(text).not.toContain(LEGACY_HEADER);
@@ -936,18 +934,11 @@ describe('A-4 and A-5 the workflow snippets pass --session and never tell the mo
   const read = (skill) => fs.readFileSync(path.resolve(`.agents/skills/${skill}/references/workflow.md`), 'utf8');
   const callLine = (text) => text.split('\n').filter((l) => l.includes('agent-issue-log.js add'));
 
-  it.each(['do', 'run-todo', 'run-tests'])('%s_agentIssueLogCall_showsTheCodexSessionFlag', (skill) => {
+  it.each(['run-tests'])('%s_agentIssueLogCall_showsTheCodexSessionFlag', (skill) => {
     const lines = callLine(read(skill));
 
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('[--session {session_id}]');
-  });
-
-  it('do_doneWithConcernsRow_pointsAtTheHelperInsteadOfHandWriting', () => {
-    const text = read('do');
-
-    expect(text).not.toMatch(/Log the concern to docs\/\.output\/evolution\/agents/);
-    expect(text).toMatch(/\*\*DONE_WITH_CONCERNS\*\*[^\n]*helper call in Step 9c/);
   });
 
   it('runTests_doneWithConcernsRow_pointsAtTheHelperInsteadOfHandWriting', () => {
@@ -964,7 +955,7 @@ describe('A-4 and A-5 the workflow snippets pass --session and never tell the mo
     expect(line).not.toContain('<skill-dir>');
   });
 
-  it.each(['do', 'run-todo', 'run-tests'])('%s_helperText_documentsTheScopedSignatureTheDashFlagFormAndTheCap', (skill) => {
+  it.each(['run-tests'])('%s_helperText_documentsTheScopedSignatureTheDashFlagFormAndTheCap', (skill) => {
     const text = read(skill);
 
     expect(text).toContain('`--flag=value`');

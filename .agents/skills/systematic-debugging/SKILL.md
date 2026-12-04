@@ -97,7 +97,7 @@ Before attempting any fix:
 
 Fix the root cause, not the symptom.
 
-1. **Create a failing test case** before fixing: the simplest possible reproduction, automated if possible, otherwise a one-off script. A failing test proves the bug is reproducible (see TDD principles).
+1. **Create a failing test case** before fixing: the simplest possible reproduction, automated if possible, otherwise a one-off script. A failing test proves the bug is reproducible.
 
 2. **Implement a single fix** that addresses the identified root cause. One change at a time, with no "while I'm here" improvements and no bundled refactoring.
 

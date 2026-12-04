@@ -1246,6 +1246,7 @@ function startReceipt(run, { filter, commands, changedHonored, now }) {
     const head = receipt.headSha(PROJECT_ROOT);
     const startedAt = new Date(now).toISOString();
     run.startSnapshot = snapshot;
+    run.startCode = receipt.codeTreeHash(PROJECT_ROOT);
     // Computed once per gate run, here: the engine identity folds in a content hash of the installed test runner
     // (vitest, vite and their runtime dependencies), so a changed runner invalidates this receipt and every reuse.
     run.engine = receipt.engineIdentity(PROJECT_ROOT);
@@ -1281,11 +1282,16 @@ function settleReceipt(run, { overall, interrupted = false, exitCode, by }) {
     // verifies against it, because a wave edits those docs after its gate and the whole-tree hash can never match then.
     const codeEnd = receipt.codeTreeHash(PROJECT_ROOT);
     if (codeEnd.ok) r.codeHash = codeEnd.hash;
+    const startCode = run.startCode && run.startCode.ok ? run.startCode.hash : null;
+    if (startCode) r.codeHashStart = startCode;
     let invalid = false;
     if (start && start.ok) {
         if (!end.ok) {
             invalid = true;
             console.log(`[GATE] the tree hash could not be computed at the end of the run (${end.reason}); this run proves nothing`);
+        } else if (start.hash !== end.hash && startCode && codeEnd.ok && startCode === codeEnd.hash) {
+            // Only plans, TODOs, memory notes or reports changed (a concurrent writer's notes): the code it tested did not.
+            console.log(`[GATE] only docs/.output, docs/work or TODO files changed during the run; the code it tested did not`);
         } else if (start.hash !== end.hash) {
             invalid = true;
             console.log(`[GATE] the tree changed during the run (${receipt.short(start.hash)} → ${receipt.short(end.hash)}); this run proves nothing`);
@@ -1467,16 +1473,36 @@ async function runProjectTests({ projects, plans, run, mode, filter, limit, inte
     return { test, log };
 }
 
-/** `gate.js verify-receipt [--mode full] [--json]` — never takes the lock, never builds. */
+/**
+ * `gate.js verify-receipt [--mode full] [--json] [--code]` — never takes the lock, never builds. `--code` judges the
+ * receipt the way the ship check does (`verifyReceiptEvidence` against the code hash), so a review report or TODO tick
+ * written after the gate does not force a re-run; any code edit still does.
+ */
 function runVerifyReceipt() {
     const mode = PARSED.mode;
-    const verdict = receipt.verifyReceiptForRoot({ root: PROJECT_ROOT, mode });
+    let verdict;
+    if (PARSED.code) {
+        const latest = receipt.readReceipt(PROJECT_ROOT);
+        const code = receipt.codeTreeHash(PROJECT_ROOT);
+        verdict = latest
+            ? { ...receipt.verifyReceiptEvidence({ root: PROJECT_ROOT, receipt: latest, codeHash: code.ok ? code.hash : null, mode }), receipt: latest }
+            : { ok: false, receipt: null, reasons: [{ check: 'receipt', message: 'no gate receipt' }] };
+        // An equal code hash proves the code is the code the gate ran, whatever was committed since: a HEAD that moved
+        // by committing reports or TODO ticks is not a reason to re-run. Any other failed check still stands.
+        if (latest && !verdict.reasons.some(r => r.check === 'codeHash')) {
+            verdict.reasons = verdict.reasons.filter(r => r.check !== 'head');
+            verdict.ok = verdict.reasons.length === 0;
+        }
+    } else {
+        verdict = receipt.verifyReceiptForRoot({ root: PROJECT_ROOT, mode });
+    }
+    const scope = PARSED.code ? 'code' : 'tree';
     if (PARSED.json) {
         console.log(JSON.stringify({ ok: verdict.ok, reasons: verdict.reasons, receipt: verdict.receipt }, null, 2));
     } else if (verdict.ok) {
         const r = verdict.receipt;
         const reused = (r.projects || []).filter(p => p.reused).length;
-        console.log(`[GATE] verify-receipt (mode ${mode}): OK — receipt ${r.id || '(no id)'} covers HEAD ${receipt.short(r.head)} and tree ${receipt.short(r.treeHashStart)}` +
+        console.log(`[GATE] verify-receipt (mode ${mode}): OK — receipt ${r.id || '(no id)'} covers HEAD ${receipt.short(r.head)} and ${scope} ${receipt.short(PARSED.code ? r.codeHash : r.treeHashStart)}` +
             ` (${(r.projects || []).length} project(s), ${reused} reused; receipt mode ${r.mode}).`);
     } else {
         console.log(`[GATE] verify-receipt (mode ${mode}): NOT VERIFIED`);

@@ -1075,7 +1075,9 @@ describe('M2 a linked-worktree hook reads the pointer run-record.js wrote under 
 
         processEvent(GATE_EVENT);
 
-        const rows = fs.readFileSync(path.join(fx.linked, ...TELEMETRY, 'command-usage.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+        // The row lands in the main worktree's log: the linked one is deleted with its worktree.
+        expect(fs.existsSync(path.join(fx.linked, ...TELEMETRY, 'command-usage.jsonl'))).toBe(false);
+        const rows = fs.readFileSync(path.join(fx.main, ...TELEMETRY, 'command-usage.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({ type: 'gate_run', run_id: POINTER.run_id, wave: 2 });
     });
@@ -1090,7 +1092,7 @@ describe('M2 a linked-worktree hook reads the pointer run-record.js wrote under 
 
         processEvent(GATE_EVENT);
 
-        const row = JSON.parse(fs.readFileSync(path.join(fx.linked, ...TELEMETRY, 'command-usage.jsonl'), 'utf8').trim());
+        const row = JSON.parse(fs.readFileSync(path.join(fx.main, ...TELEMETRY, 'command-usage.jsonl'), 'utf8').trim());
         expect('run_id' in row).toBe(false);
     });
 

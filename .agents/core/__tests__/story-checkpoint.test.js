@@ -1467,13 +1467,6 @@ describe('SF-2.5 run-todo checkpoint wiring', () => {
   const WF = path.resolve(__dirname, '../../skills/run-todo/references/workflow.md');
   const wf = () => fs.readFileSync(WF, 'utf8');
 
-  it("Step 8d's wave log entry carries the Story checkpoints line in the seam format", () => {
-    const t = wf();
-    const entry = t.slice(t.indexOf('**8d. Update the execution plan file**'), t.indexOf('**8e.'));
-    expect(entry).toContain('- **Story checkpoints:** {ID}={hash12}@{receiptId}');
-    expect(entry).toContain('node .claude/core/story-checkpoint.js hash "{TODO_PATH}" {ID}');
-  });
-
   it('the line written per the template parses with parseCheckpoints', () => {
     const sc = require('../story-checkpoint');
     const map = sc.parseCheckpoints('- **Story checkpoints:** SF-1.1=abcdef012345@a1a2b3c4d5e6, SF-1.2=0123456789ab@a1a2b3c4d5e6\n');
@@ -1481,24 +1474,6 @@ describe('SF-2.5 run-todo checkpoint wiring', () => {
     expect(map.get('SF-1.2')).toEqual({ hash12: '0123456789ab', receiptId: 'a1a2b3c4d5e6' });
   });
 
-  it('Verification Plan rows are keyed per story', () => {
-    const t = wf();
-    expect(t).toContain('| Wave | Story | Changed behavior and AC |');
-  });
-
-  it('resume checks every [x] story with story-checkpoint check, re-dispatches only rerun stories and reports stale greens', () => {
-    const t = wf();
-    const resume = t.slice(t.indexOf('### 3. Check for existing execution plan'), t.indexOf('### 4. Owner decisions'));
-    expect(resume).toContain('node .claude/core/story-checkpoint.js check "{TODO_PATH}" {story ID} --plan');
-    expect(resume).toMatch(/re-dispatch that story only/i);
-    expect(resume).toContain('STALE_GREEN');
-  });
-
-  it('creates no per-story file and no new status column', () => {
-    const t = wf();
-    const resume = t.slice(t.indexOf('### 3. Check for existing execution plan'), t.indexOf('### 4. Owner decisions'));
-    expect(resume).toMatch(/No per-story file or status column/);
-  });
 });
 
 // ── Wave 6 review M3 M4 m7 m9: how a resume uses the checkpoints ────────────────────────────────────────────
@@ -1510,29 +1485,6 @@ describe('Wave 6 review resume pins', () => {
     return t.slice(t.indexOf('### 3. Check for existing execution plan'), t.indexOf('### 4. Owner decisions'));
   };
 
-  it('M4_resumeChecksOnlyTheStoriesThisPlanCheckpointed_andKeepsTheMarkerOfAStoryDoneElsewhere', () => {
-    const r = resume();
-    expect(r).toMatch(/check each `\[x\]` story that this plan checkpointed[^\n]*the ID before `=`[^\n]*`\*\*Story checkpoints:\*\*` lines/);
-    expect(r).toMatch(/A `\[x\]` story that no checkpoint line names was finished outside this plan/);
-    expect(r).toMatch(/keep its marker, run no `check` for it \(it could only say `NO_CHECKPOINT`\) and list it in the Resume Point as `done elsewhere, not rechecked`/);
-    expect(r).not.toMatch(/check every story already marked `\[x\]`/);
-  });
-
-  it('M4_aRerunStoryIsResetToPendingBeforeStepOne_runsInDependencyOrder_andStepOneAcceptsIt', () => {
-    const r = resume();
-    expect(r).toMatch(/in the next wave, in dependency order \(a dependent reported stale after an upstream rerun runs after it\)/);
-    expect(r).toMatch(/set it back to `\[ \]` in the TODO, AC ticks cleared, before Step 1's pre-wave check, which expects `\[ \]`/);
-    const t = wf();
-    const step1 = t.slice(t.indexOf('#### Step 1: Pre-wave check'), t.indexOf('#### Step 2: Assemble context packages'));
-    expect(step1).toMatch(/set back to `\[ \]` by a checkpoint rerun/);
-  });
-
-  it('M4_theSkipAndRerunReadingOfTheExitCodesIsStillStated', () => {
-    const r = resume();
-    expect(r).toMatch(/Exit 0 \(`skip`\) means the story's inputs/);
-    expect(r).toMatch(/Exit 1 \(`rerun`\) on a checkpointed story means re-dispatch that story only/);
-  });
-
   it('M4_theNoCheckpointCodeIsWhatTheHelperReturnsForAStoryTheLogDoesNotName', () => {
     const t = makeRepo();
     // F-1.1 is [x] and its plan names no checkpoint for it: the helper says NO_CHECKPOINT, which the workflow keeps as done.
@@ -1540,21 +1492,4 @@ describe('Wave 6 review resume pins', () => {
     expect(result).toMatchObject({ decision: 'rerun', code: 'NO_CHECKPOINT' });
   });
 
-  it('m9_aStaleGreenFromALaterStoriesEditCanBeAcceptedAndReRecorded_withALaterLineWinning', () => {
-    const r = resume();
-    expect(r).toMatch(/A `STALE_GREEN` whose only changed input is a file that a later done story of this plan legitimately edited/);
-    expect(r).toMatch(/`stale from a later story's edit, accepted`/);
-    expect(r).toMatch(/re-record the checkpoint with the new `hash` in the next wave's `\*\*Story checkpoints:\*\*` line \(a later line wins\)/);
-    const t = makeRepo();
-    const plan = `${arm(t, ['F-1.1'])}\n### Wave 2\n${line(`F-1.1=${'0'.repeat(12)}@${RID}`)}\n`;
-    // a later line for the same id wins (malformed or not): parseCheckpoints keeps the last one
-    expect(sc().parseCheckpoints(plan).get('F-1.1')).toEqual({ hash12: '0'.repeat(12), receiptId: RID });
-  });
-
-  it('m7_aWaveCommittedUnderTheAuditedSkipOmitsItsCheckpointLine', () => {
-    const t = wf();
-    const entry8d = t.slice(t.indexOf('**8d. Update the execution plan file**'), t.indexOf('**8e.'));
-    expect(entry8d).toMatch(/Omit the line for a wave committed under `SHIP_CHECK_SKIP` or in summary mode: it has no receipt to name, and a resume then treats its stories as done elsewhere \(kept, not rechecked\)/);
-    expect(resume()).toMatch(/a wave committed under the audited skip/);
-  });
 });

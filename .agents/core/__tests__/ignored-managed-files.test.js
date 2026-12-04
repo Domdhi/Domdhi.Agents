@@ -174,7 +174,7 @@ describe('hiddenManagedFiles — NA7.18', () => {
 describe('update and install with an unanchored .playwright*/ project line — NA7.18, NA7.19', () => {
   const OPS = {
     install: { scope: ['.agents', '.claude', '.codex', '.gitignore', '.playwright', 'AGENTS.md', 'CLAUDE.md', 'docs'] },
-    update: { scope: ['.agents', '.claude', '.codex', '.gitignore', 'AGENTS.md', 'CLAUDE.md'] },
+    update: { scope: ['.agents', '.claude', '.codex', '.gitignore', '.prettierignore', 'AGENTS.md', 'CLAUDE.md'] },
   };
 
   function policyFor(root, target) {

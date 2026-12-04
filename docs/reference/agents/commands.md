@@ -95,7 +95,7 @@ Backlog defines work; TODO checklists track completion. Module work is context-b
 
 ## Execution and verification
 
-`do` persists its plan before implementation, designs necessary tests from AC, verifies behavior and performs risk-routed review before commit. `run-todo` persists the full ownership/dependency wave plan, updates it at each checkpoint, verifies every AC and records the wave ship token before its commit. Three-or-more-wave epics include the middle-wave checkpoint and final cross-wave review. Independent review checks evidence; passing tests alone do not satisfy AC.
+`do` builds one story with its tests, checks it against its acceptance criteria, runs the gate and commits. `run-todo` runs `do` on every story of an epic, in parallel where stories share nothing, gates and commits each group, reviews the whole epic once at the end, fixes what that review found once, and sweeps. Passing tests alone do not satisfy AC.
 
 The [verification skill](../../../.agents/skills/verification-before-completion/SKILL.md) owns the `SHIP_CHECK_OK` and audited `SHIP_CHECK_SKIP: reason` contract. No stale result or agent report substitutes for the current gate/AC evidence.
 

@@ -1,6 +1,6 @@
 ---
 name: session-handoff
-description: "Use WHEN writing or regenerating the session handoff after a session, task, or test run — provides the path resolver, template, and fill rules consumed by /end, /do, /run-todo, /run-tests, and /todo."
+description: "Use WHEN writing or regenerating the session handoff after a session, task, or test run — provides the path resolver, template, and fill rules consumed by /end, /run-tests, and /todo."
 metadata:
   version: 1.0.0
   author: Domdhi.Agents
@@ -43,7 +43,7 @@ HANDOFF=$(node .claude/core/handoff-path.js write {caller})   # e.g. ... write e
 node .claude/core/handoff-path.js latest
 ```
 
-**One file per run (the Run-Stamp Convention).** Compute the stamp once and reuse it for the whole command run. `/run-todo`'s per-wave handoffs and its end-of-run handoff share that stamp and overwrite the same file instead of spawning one per wave.
+**One file per run (the Run-Stamp Convention).** Compute the stamp once and reuse it for the whole command run. A command that writes its handoff twice in one run overwrites the same file.
 
 **Retention.** `/end` prunes its own branch's handoffs to the newest few (see `/end` Step 5). `finishing-a-development-branch` cleans merged-branch handoffs. Do not hand-curate beyond that.
 
@@ -52,8 +52,6 @@ node .claude/core/handoff-path.js latest
 | Command | When | Purpose |
 |---------|------|---------|
 | `/end` | End-of-session cleanup | Explicit save-state for next session |
-| `/do` | Step 9d, before the commit (the handoff rides in it) | Every task leaves a fresh handoff, so losing the session does not lose post-commit context |
-| `/run-todo` | After each wave's commit (Phase 2 Step 8) and after Phase 3 final report | Per-wave resumability + final state |
 | `/run-tests` | After final report (Phase 3) | Test findings + bugs land in the handoff for next session triage |
 | `/todo` | After Phase 6 report | A newly created TODO is "ready to execute"; the handoff points the next session at it |
 
@@ -132,19 +130,6 @@ Fill the template with these caller-specific emphases.
 - **Next Actions:** what the user wants to do next session
 - **Last commit:** usually the most recent feature/fix commit
 
-### `/do` — after a single task commit
-- **Decisions & Context:** the task-specific decisions (rejected approaches, gotchas discovered)
-- **Next Actions:** next story in TODO, or next logical step from conversation
-- **Last commit:** the `/do` commit itself
-- The paired plan file at `docs/.output/plans/{date}-do-{slug}.md` goes in Key Files if the completion report has material worth re-reading
-
-### `/run-todo` — after a wave commit or final report
-- **Decisions & Context:** agent misalignments and other process decisions not already recorded, plus stories blocked/deferred. Link the TODO's Key Decisions for scope and approach decisions, and the plan's Resume Point and Wave Execution Log for current state, verification, AC counts, review results and commits; do not restate them (write-once bookkeeping, `/run-todo` Step 8)
-- **Next Actions:** next wave, or the Ship gate decision when the core slice is done and later stories remain (name the owner's choice: ship core, continue to later, stop or re-plan), or next epic, or the epic retrospective when all done
-- **Last commit:** the most recent wave commit
-- If stories are blocked (`[!]`), call them out in Blockers
-- The paired plan file at `docs/.output/plans/{date}-run-todo-{slug}.md` is a Key File unless it exceeds the Key Files ceiling; then list a compact tracked companion (such as the module brief) and name the plan, read for its Resume Point on demand
-
 ### `/run-tests` — after test execution
 - **Decisions & Context:** bug summaries, blocker root causes, flaky test patterns
 - **Next Actions:** fix bugs found (ordered by severity), re-run failed categories, or retro
@@ -186,7 +171,7 @@ Ask: *"Will the next session need to read this file's full contents to do step 1
 Before final staging, complete the memory review and intake lifecycle in Steps 6 and 7. Include their reviewed durable output in this commit; those steps are not post-commit cleanup.
 
 - `/end` commits the handoff with `docs: /end — {brief}`, since that is its whole job.
-- `/do`, `/run-todo`, `/run-tests` and `/todo` already commit their primary work in a prior step. For them, include the handoff in the same commit (stage the resolved `$HANDOFF` path with the other changes), or commit it separately with a `docs: handoff refresh` message. One atomic commit per operation is preferred.
+- `/run-tests` and `/todo` already commit their primary work in a prior step. For them, include the handoff in the same commit (stage the resolved `$HANDOFF` path with the other changes), or commit it separately with a `docs: handoff refresh` message. One atomic commit per operation is preferred.
 
 Do not push automatically; the user decides when to push.
 
@@ -196,7 +181,7 @@ After writing Decisions & Context, read your own bullets with fresh eyes and ask
 
 ### Step 6a: Check the inbox first
 
-Sub-agents may have flagged drafts to `docs/.output/.state/memory-inbox/` during the session (Memory Inbox Protocol in `.claude/agents/*.md`). The dispatch templates in `/do` and `/run-todo` curate per dispatch, but an interrupted session or skipped curation can leave drafts behind. List them:
+Sub-agents may have flagged drafts to `docs/.output/.state/memory-inbox/` during the session (Memory Inbox Protocol in `.claude/agents/*.md`). Nothing else curates them. List them:
 
 ```bash
 node .claude/core/memory-manager.js inbox-list

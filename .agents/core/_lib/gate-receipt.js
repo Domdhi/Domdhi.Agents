@@ -67,6 +67,8 @@ const USAGE = [
     '  --changed                Change-scope a vitest string test command; unsupported legs run the whole suite',
     '  --mode <normal|full>     verify-receipt only: the mode the receipt must satisfy (default normal)',
     '  --json                   verify-receipt only: print { ok, reasons, receipt }',
+    '  --code                   verify-receipt only: compare the CODE hash (the ship check\'s), so reports and TODO',
+    '                           prose written after the gate (docs/.output, docs/work, docs/TODO_*.md) do not count',
     '  --help, -h               Print this help and exit 0',
     '',
     'Exit codes: 0 passed / ok, 1 failed / not verified / still held, 2 usage error, 3 another gate holds the lock.',
@@ -85,8 +87,8 @@ function parseGateArgs(args) {
     const list = Array.isArray(args) ? args : [];
     const base = { ok: true, command: 'run', skipBuild: false, changedOnly: false, runE2e: false, runTests: false, full: false, mode: 'normal', json: false };
     if (list.includes('--help') || list.includes('-h')) return { ...base, help: true, command: 'help' };
-    const known = new Set(['build', 'test', 'full', 'e2e', '--test', '--e2e', '--no-build', '--changed', 'verify-receipt', 'stop', '--json', '--mode']);
-    let verify = false; let stop = false; let modeValue; let sawJson = false; let sawMode = false;
+    const known = new Set(['build', 'test', 'full', 'e2e', '--test', '--e2e', '--no-build', '--changed', 'verify-receipt', 'stop', '--json', '--mode', '--code']);
+    let verify = false; let stop = false; let modeValue; let sawJson = false; let sawMode = false; let sawCode = false;
     let wantE2e = false; let wantTest = false; let full = false; let skipBuild = false; let changedOnly = false;
     for (let i = 0; i < list.length; i++) {
         const arg = list[i];
@@ -100,6 +102,7 @@ function parseGateArgs(args) {
         if (arg === 'verify-receipt') verify = true;
         else if (arg === 'stop') stop = true;
         else if (arg === '--json') sawJson = true;
+        else if (arg === '--code') sawCode = true;
         else if (arg === 'e2e' || arg === '--e2e') wantE2e = true;
         else if (arg === 'test' || arg === '--test') wantTest = true;
         else if (arg === 'full') { full = true; wantTest = true; }
@@ -111,12 +114,12 @@ function parseGateArgs(args) {
     }
     if (verify && stop) return { ok: false, error: 'verify-receipt and stop cannot be combined' };
     if (verify || stop) {
-        const stray = list.filter(a => !['verify-receipt', 'stop', '--json', '--mode', modeValue].includes(a));
+        const stray = list.filter(a => !['verify-receipt', 'stop', '--json', '--mode', '--code', modeValue].includes(a));
         if (stray.length) return { ok: false, error: `${verify ? 'verify-receipt' : 'stop'} takes no ${stray.map(s => JSON.stringify(s)).join(', ')}` };
-        if (stop && (sawJson || sawMode)) return { ok: false, error: 'stop takes no options' };
-        return { ...base, command: verify ? 'verify-receipt' : 'stop', mode: modeValue || 'normal', json: sawJson };
+        if (stop && (sawJson || sawMode || sawCode)) return { ok: false, error: 'stop takes no options' };
+        return { ...base, command: verify ? 'verify-receipt' : 'stop', mode: modeValue || 'normal', json: sawJson, code: sawCode };
     }
-    if (sawJson || sawMode) return { ok: false, error: '--json and --mode are only valid with verify-receipt' };
+    if (sawJson || sawMode || sawCode) return { ok: false, error: '--json, --mode and --code are only valid with verify-receipt' };
     if (full && wantE2e) return { ok: false, error: '`full` is a test mode and cannot be combined with e2e' };
     if (full && changedOnly) return { ok: false, error: '`full` means no change-scoping and cannot be combined with --changed' };
     // --no-build implies --test (a build-skip without testing is meaningless), exactly as before.
@@ -720,9 +723,11 @@ function evaluateReceipt({ receipt, current, mode, projectNames, ignoreCurrentTr
     if (mode === 'full' && receipt.mode !== 'full') fail('mode', `the receipt is mode "${receipt.mode}", a full pass is required`);
     if (mode !== 'full' && receipt.mode !== 'full' && receipt.mode !== 'normal') fail('mode', `the receipt has an unknown mode ${JSON.stringify(receipt.mode)}`);
     if (!receipt.treeHashStart || !receipt.treeHashEnd) fail('treeHash', 'the receipt has no tree hash');
-    else if (receipt.treeHashStart !== receipt.treeHashEnd) fail('treeHash', `the tree changed during the run (${short(receipt.treeHashStart)} → ${short(receipt.treeHashEnd)}); that run proves nothing`);
+    else if (receipt.treeHashStart !== receipt.treeHashEnd
+        && !(ignoreCurrentTree && receipt.codeHashStart && receipt.codeHashStart === receipt.codeHash)) fail('treeHash', `the tree changed during the run (${short(receipt.treeHashStart)} → ${short(receipt.treeHashEnd)}); that run proves nothing`);
     // `ignoreCurrentTree` is the code-hash caller's switch (verifyReceiptEvidence): the whole-tree comparison is its
-    // one omission, because the code hash it checks instead leaves out the files a wave edits after its gate.
+    // one omission, because the code hash it checks instead leaves out the files a wave edits after its gate. For the same
+    // reason a run during which only those files changed (code hash at start equals code hash at end) still proves the code.
     if (!ignoreCurrentTree) {
         if (!current.treeHash) fail('treeHash', 'the current tree hash could not be computed');
         else if (receipt.treeHashStart && receipt.treeHashStart !== current.treeHash) {

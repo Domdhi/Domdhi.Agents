@@ -117,11 +117,11 @@ describe('model prose tokens', () => {
   });
   it('resolves every inventoried real prose file for both runtimes and the actual Codex CLI', () => {
     const files = [
-      ...['do', 'retro', 'review-code-review', 'review-evolve-skills', 'run-tests', 'run-todo', 'sweep', 'todo'].map(name => `.agents/skills/${name}/references/workflow.md`),
+      ...['review-code-review', 'review-evolve-skills', 'run-tests', 'todo'].map(name => `.agents/skills/${name}/references/workflow.md`),
       ...['architect', 'code-reviewer', 'general-purpose', 'product-strategist', 'project-planner', 'ux-designer'].map(name => `.agents/roles/${name}.md`),
       '.agents/skills/agent-creator/SKILL.md', '.agents/startup-reference.md',
     ];
-    expect(files).toHaveLength(16);
+    expect(files).toHaveLength(12);
     for (const rel of files) {
       const canonical = fs.readFileSync(path.join(ROOT, rel), 'utf8');
       expect(canonical, rel).toContain('{{model-arg:');

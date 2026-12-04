@@ -10,7 +10,7 @@ const MARKER = /\[([ xX>!~*BC])\]/g;
 // A checkbox marker anywhere in a command would be miscounted by status.js and metrics.js, which match one unanchored.
 const MARKER_ANYWHERE = /\[[ xX>!~*BC]\]/;
 // The first words ac-verify.js will run. Owned here because ac-verify requires this module, never the reverse.
-const VERIFY_HEADS = ['node', 'npx', 'npm', 'git', 'pytest', 'dotnet', 'cargo', 'go'];
+const VERIFY_HEADS = ['node', 'npx', 'npm', 'pnpm', 'yarn', 'bun', 'git', 'pytest', 'dotnet', 'cargo', 'go'];
 // Names Windows reserves as devices; a story id is a record file name (`{storyId}.json`), and `CON.json` is the console there.
 const WINDOWS_RESERVED = /^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$/i;
 

@@ -56,9 +56,31 @@ const DEFAULT_PROJECT_DIR = process.env.CLAUDE_PROJECT_DIR ||
 // of any existing target file, and updated in place on subsequent runs.
 // This preserves adopter-custom gitignore rules across re-scaffolds.
 
+// `when(target)` makes a root file conditional: `.prettierignore` is written only in a project that uses
+// Prettier, so the toolkit-owned files (managed CLAUDE.md/AGENTS.md blocks, generated .claude/.codex
+// projections) are never reformatted, and a project without Prettier gets no stray file.
 const TEMPLATE_RENAMES = {
     gitignore: { dest: '.gitignore', merge: true },
+    prettierignore: { dest: '.prettierignore', merge: true, when: usesPrettier },
 };
+
+/**
+ * True when the project at `target` uses Prettier: a `prettier` dependency or `prettier` key in the root
+ * package.json, a Prettier config file, or an existing `.prettierignore`.
+ * @param {string} target
+ */
+function usesPrettier(target) {
+    try {
+        const names = fs.readdirSync(target);
+        if (names.some(n => n === '.prettierignore' || /^\.prettierrc(?:\.[\w]+)?$/.test(n) || /^prettier\.config\.[cm]?[jt]s$/.test(n))) return true;
+        if (!names.includes('package.json')) return false;
+        const pkg = JSON.parse(fs.readFileSync(path.join(target, 'package.json'), 'utf8'));
+        return Boolean(pkg && (pkg.prettier !== undefined
+            || (pkg.dependencies && pkg.dependencies.prettier) || (pkg.devDependencies && pkg.devDependencies.prettier)));
+    } catch {
+        return false;
+    }
+}
 
 // ── skill-owned document templates → docs/ manifest ─────────────────────────
 //
@@ -533,6 +555,7 @@ function runScaffold(projectDir, opts) {
         scaffoldDir(rootTemplatesDir, target, renameKeys, results, force, target, substitutions);
 
         for (const [srcName, rule] of Object.entries(TEMPLATE_RENAMES)) {
+            if (rule.when && !rule.when(target)) continue;
             const srcPath = path.join(rootTemplatesDir, srcName);
             if (!fs.existsSync(srcPath)) {
                 // A declared rename whose source is missing is a template-author
@@ -623,6 +646,7 @@ module.exports = {
     scaffoldDir,
     runScaffold,
     applyManagedBlock,
+    usesPrettier,
     parseSetArgs,
     applySubstitutions,
     KNOWN_SCAFFOLD_VARS,

@@ -41,7 +41,7 @@ const settingsMerger   = require('./_lib/settings-merger');
 const skillMerger      = require('./_lib/skill-merger');
 const { copyWithZoneEnforcement } = require('./_lib/zone-copy');
 const { safeCopy, assertNoSymlinkedAncestor } = require('./_lib/fs-safe');
-const { applyManagedBlock }       = require('./scaffold');
+const { applyManagedBlock, usesPrettier } = require('./scaffold');
 const { ignoredFilter }           = require('./_lib/git-ignored');
 const { hiddenManagedFiles, describeHidden } = require('./_lib/ignored-managed');
 const { resolveSelection, withRenamedSkills, checkSelectionClosure } = require('./_lib/skill-profiles');
@@ -69,7 +69,7 @@ const ALWAYS_SKIP_DIRS = ['__tests__', '_helpers', 'node_modules'];
 // .agents/ sync and its native projections, the .claude/ zone walk (including
 // README.md and the version marker), the managed root .gitignore block and the
 // startup-instruction merge into AGENTS.md / CLAUDE.md.
-const UPDATE_SCOPE = Object.freeze(['.agents', '.claude', '.codex', '.gitignore', 'AGENTS.md', 'CLAUDE.md']);
+const UPDATE_SCOPE = Object.freeze(['.agents', '.claude', '.codex', '.gitignore', '.prettierignore', 'AGENTS.md', 'CLAUDE.md']);
 
 // Fixed front-door refusal text: never echo config bytes or parser errors.
 const FRONT_DOOR_MESSAGES = {
@@ -633,6 +633,24 @@ function runUpdate(targetPath, options) {
                 stats.skipped++;
             } else {
                 console.log(`  MERGE    .gitignore (managed block — ${action})`);
+                stats.merged++;
+            }
+        }, stats);
+    }
+
+    // ── Root .prettierignore managed block (2026-11-29) ───────────────────────
+    // Only in a project that uses Prettier: a format run must never rewrite the toolkit's files (the managed
+    // CLAUDE.md/AGENTS.md blocks, the generated .claude/.codex projections), or the next update sees edits.
+    const prettierignoreSrc = path.join(sourceClaudeDir, 'templates', 'root', 'prettierignore');
+    if (fs.existsSync(prettierignoreSrc) && usesPrettier(targetPath)) {
+        const prettierignoreDest = path.join(targetPath, '.prettierignore');
+        tryAction('.prettierignore (managed block)', () => {
+            const action = applyManagedBlock(prettierignoreDest, fs.readFileSync(prettierignoreSrc, 'utf8'), { dryRun: options.dryRun, containRoot: targetPath });
+            if (action === 'unchanged') {
+                console.log('  SKIP     .prettierignore (managed block — unchanged)');
+                stats.skipped++;
+            } else {
+                console.log(`  MERGE    .prettierignore (managed block — ${action})`);
                 stats.merged++;
             }
         }, stats);

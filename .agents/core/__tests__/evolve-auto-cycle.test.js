@@ -42,7 +42,6 @@ const ROOT = path.resolve(__dirname, '../../..');
 const CLI = path.join(ROOT, '.agents/core/skill-evolution.js');
 const GUIDE = 'docs/reference/agents/guides/scheduled-runs.md';
 const EVOLVE = '.agents/skills/review-evolve-skills/references/workflow.md';
-const SWEEP = '.agents/skills/sweep/references/workflow.md';
 const CREATOR = '.agents/skills/skill-creator/SKILL.md';
 
 const evolution = require('../skill-evolution.js');
@@ -1064,67 +1063,6 @@ describe('the evolve workflow: the --auto cycle', () => {
   it('step_6_and_7_under_auto_point_at_the_cycle_and_no_sweep_override_remains', () => {
     expect(section(evolve, /^### Step 6/m, /^### Step 7/m)).toContain('stage the evaluated proposal exactly as *The `--auto` cycle*');
     expect(section(evolve, /^### Step 7/m, /^## The `--auto` cycle/m)).toContain('the cycle\'s staging commit on its local `auto/evolve-…` branch');
-  });
-});
-
-describe('the sweep workflow: Phase 5b no longer overrides the differential', () => {
-  const sweep = read(SWEEP);
-  const phase = section(sweep, /^## Phase 5b/m, /^## Phase 6/m);
-
-  it('the_do_not_run_the_full_differential_override_is_gone_everywhere_in_the_file', () => {
-    expect(sweep).not.toMatch(/do not run the full differential/i);
-    expect(sweep).not.toMatch(/Do not apply and do not run/);
-    expect(sweep).not.toMatch(/human-confirmed `\/review:evolve-skills` run/);
-    expect(sweep).not.toMatch(/expensive multi-subagent run that should not fire blind/);
-  });
-
-  it('phase_5b_says_the_differential_always_runs_and_names_the_cycle_budget_and_branch', () => {
-    expect(phase).toContain('`/review:evolve-skills --auto`');
-    expect(phase).toContain('The differential always runs');
-    expect(phase).toContain('there is no sweep-only "no differential" tier');
-    expect(phase).toContain('`skill-regress.js run`');
-    expect(phase).toContain('`auto/evolve-{skill}-{date}`');
-    expect(phase).toContain('`skill-evolution.js auto-check`');
-    expect(phase).toContain('`improvement.budget`');
-    expect(phase).toContain('exit 12');
-  });
-
-  it('phase_5b_stays_propose_only_and_does_not_change_the_sweeps_branch', () => {
-    expect(phase).toContain('It stays propose-only');
-    expect(phase).toContain('`improvement.autoApply` is `off` by default');
-    expect(phase).toContain('never applies, merges or pushes anything');
-    expect(phase).toContain('`HEAD` is back where it started');
-    expect(phase).toContain('the cycle refuses a dirty one');
-  });
-
-  it('phase_5b_says_which_walls_a_session_run_has_and_does_not_invite_the_apply_of_a_low_power_accept', () => {
-    expect(phase).toContain('Run in a session, the cycle\'s walls are the session\'s own');
-    expect(phase).toContain('the budget numbers come from code (`auto-check --skill`)');
-    expect(phase).toContain('Offer `/review:evolve-skills --apply <skill>` only for a staged accept that is not low-power');
-    expect(phase).toContain('it is a proposal to read, not a change to apply');
-    expect(phase).toContain('or fewer than 2 dev evals');
-    expect(phase).not.toContain('(or applies a staged candidate with `/review:evolve-skills --apply <skill>`)');
-  });
-
-  it('phase_5b_lists_what_the_cycle_cannot_measure_for_a_human_instead_of_drafting_it', () => {
-    expect(phase).toContain('listed for a human and not drafted');
-    for (const kind of ['`ambiguous`', 'CREATE cluster', 'no dev and holdout suite', '`protectedTargets`', '`gateFailures`', '`dispatchGaps`']) expect(phase).toContain(kind);
-  });
-
-  it('the_phase_diagram_and_the_report_row_describe_the_measured_cycle', () => {
-    expect(sweep).toContain('5b. Evolve skills → the measured propose-only cycle: draft, differential, stage on an auto/ branch');
-    expect(sweep).toContain('| 5b Evolve skills | cycle exit {code}: {branch or none}, verdict {accept/reject/none}, {tokens} tokens | {hash on the auto/ branch} |');
-    expect(sweep).not.toContain('{N} proposals staged ({I} IMPROVE / {C} CREATE)');
-  });
-
-  it('phase_5b_and_the_evolve_workflow_no_longer_contradict_each_other', () => {
-    const evolve = read(EVOLVE);
-    // both say: the differential runs, nothing applies unattended, the branch is local
-    for (const text of [phase, evolve]) {
-      expect(text).toMatch(/differential/);
-      expect(text).toMatch(/auto\/evolve-/);
-    }
-    expect(evolve).not.toMatch(/sweep's draft-only/);
   });
 });
 

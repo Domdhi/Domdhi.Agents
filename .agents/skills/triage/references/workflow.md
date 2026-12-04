@@ -17,7 +17,7 @@ node .claude/core/telemetry-log.js triage
 - **Severity is not Priority.** Severity is the objective technical impact of a signal, scored mechanically with no user input (Step 3). Priority is the business decision whether and when to act, the disposition (Steps 4-5), where user judgment enters. A high-severity signal can be correctly deferred.
 - **Frameworks are lenses.** Promoted items are ordered by a light ICE score (Impact × Confidence × Ease) and tagged MoSCoW, surfaced so the user can override. No RICE/WSJF ceremony for a solo or small team.
 - **Decisions are durable.** Kills and defers go into an append-only ledger so the next sweep does not re-surface them. State machine: `intake → triaged → {promoted | deferred | killed | researching}`.
-- **Auto-decide the obvious.** The Mechanical / Taste / User-Challenge model is the same as `/do` Step 6c; only User-Challenge signals reach an `AskUserQuestion`.
+- **Auto-decide the obvious.** Only User-Challenge signals reach an `AskUserQuestion`.
 
 ## Variables
 
@@ -71,7 +71,7 @@ Security and data-privacy signals are never below High, even when functional imp
 
 ### Step 4: Classify the decision type and pre-decide
 
-Classify the decision (not the severity) with the `/do` Step 6c model and pre-resolve the non-judgment ones:
+Classify the decision (not the severity) and pre-resolve the non-judgment ones:
 
 | Decision type | Examples | Action |
 |---------------|----------|--------|

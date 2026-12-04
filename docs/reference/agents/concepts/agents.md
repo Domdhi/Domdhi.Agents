@@ -53,7 +53,7 @@ Most tasks don't need an agent — the main agent handles them directly. Dispatc
 - **The task spans many files or exceeds ~500 new LOC** → `general-purpose` (Forge). Delegation overhead pays off at that size; below it, main-agent-direct is faster and loses nothing in translation.
 - **You need an independent second opinion on code quality** → `code-reviewer`. Read-only by design — produces review artifacts at `docs/.output/findings/reviews/`, never modifies source.
 - **Pre-merge security review** → `security-auditor`. Writes audit reports to `docs/.output/findings/reviews/`. Scope-limited write: cannot edit source files.
-- **A story has acceptance criteria and no tests** → `qa-engineer`. Writes tests from AC *before* implementation — the TDD gate in `/do` Step 5.
+- **A story has acceptance criteria and no tests** → `qa-engineer`. Writes tests from the acceptance criteria.
 - **End-of-epic docs, changelogs, mechanical TODO updates** → `doc-writer`.
 - **Browser testing, screenshot-driven verification** → `playwright`.
 - **Strategic planning, brainstorming, requirements work** → `product-strategist` for ideation and PRDs, `architect` (Mason) for tech stack and ADRs, `ux-designer` for UX specs, `project-planner` for epic breakdown.

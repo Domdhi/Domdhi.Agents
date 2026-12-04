@@ -2692,18 +2692,6 @@ describe('wiring: workflows route behavior edits through the verdict path (Owner
         expect(s).not.toMatch(/render-shared-agents\.js\s*\n\s*node \.claude\/core\/render-shared-agents\.js --check/);
     });
 
-    it('wiring_sweepPhase3_routesSkillBehaviorEditsThroughVerdictAndNamesTheSideDoorClasses', () => {
-        const s = section('.agents/skills/sweep/references/workflow.md', /^## Phase 3/m, /^## Phase 4/m);
-
-        expect(s).toMatch(/skill-evolution\.js apply/);
-        expect(s).toMatch(/verdict/);
-        expect(s).toMatch(/--route side-door/);
-        exemptClasses(s);
-        const skillBullet = s.split('\n').find((l) => /^\s*-\s+`Skill:/.test(l));
-        expect(skillBullet, 'the `Skill:` bullet must exist').toBeDefined();
-        expect(skillBullet).toMatch(/verdict|skill-evolution\.js apply/);
-    });
-
     it('wiring_retroStep65_routesSingleTargetSkillRecsThroughVerdictAndNamesTheSideDoorClasses', () => {
         const s = section('.agents/skills/retro/references/workflow.md', /^### 6\.5\./m, /^### 7\./m);
 
@@ -2715,8 +2703,7 @@ describe('wiring: workflows route behavior edits through the verdict path (Owner
     });
 
     it.each([
-        ['.agents/skills/sweep/references/workflow.md', /^## Phase 3/m, /^## Phase 4/m],
-        ['.agents/skills/retro/references/workflow.md', /^### 6\.5\./m, /^### 7\./m],
+      ['.agents/skills/retro/references/workflow.md', /^### 6\.5\./m, /^### 7\./m],
     ])('wiring_%s_staysProposeOnlyWithoutAnExplicitAuthorization', (file, start, end) => {
         const s = section(file, start, end);
 
@@ -2746,8 +2733,7 @@ describe('wiring: workflows route behavior edits through the verdict path (Owner
     });
 
     it.each([
-        ['.agents/skills/sweep/references/workflow.md', /^## Phase 3/m, /^## Phase 4/m],
-        ['.agents/skills/retro/references/workflow.md', /^### 6\.5\./m, /^### 7\./m],
+      ['.agents/skills/retro/references/workflow.md', /^### 6\.5\./m, /^### 7\./m],
     ])('wiring_%s_hasNoCallerSuppliedPinnedListAndPinsTheCandidateHashOnApply', (file, start, end) => {
         const s = section(file, start, end);
 
@@ -2755,21 +2741,9 @@ describe('wiring: workflows route behavior edits through the verdict path (Owner
         expect(s).toMatch(/--mode apply --branch auto\/\S+ --candidate-sha256 \{candidateSha256/);
     });
 
-    it('wiring_sweepPhase3_runsTheSkillRowsBeforeTheMemoryWritesThatWouldDirtyTheTree', () => {
-        const s = section('.agents/skills/sweep/references/workflow.md', /^## Phase 3/m, /^## Phase 4/m);
-
-        const improvements = s.search(/^1\. System Improvements/m);
-        const memory = s.search(/^2\. Memory extraction/m);
-
-        expect(improvements).toBeGreaterThanOrEqual(0);
-        expect(memory).toBeGreaterThan(improvements);
-        expect(s).toMatch(/needs a clean one/);
-    });
-
     it.each([
-        '.agents/skills/review-evolve-skills/references/workflow.md',
-        '.agents/skills/sweep/references/workflow.md',
-        '.agents/skills/retro/references/workflow.md',
+      '.agents/skills/review-evolve-skills/references/workflow.md',
+      '.agents/skills/retro/references/workflow.md',
     ])('wiring_%s_documentsTheWorkspaceWhereTheHelperExcludesItFromTheCleanTreeCheck', (file) => {
         const text = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
 

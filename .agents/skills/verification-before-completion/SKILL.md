@@ -38,10 +38,6 @@ Before claiming any status or expressing satisfaction:
 
 **Audited override: `SHIP_CHECK_SKIP: <reason>`.** When verification genuinely cannot run (no local runner, CI-only matrix job, manual or UI-only AC), emit the literal followed by a one-line reason instead. It is the one path that lets work proceed without `SHIP_CHECK_OK`, and the reason is the audit record of why the gate was bypassed. Use it only when verification could not run, never to skip one that could have.
 
-**Consumers.** The emit contract lives here; the commands that check for the token are `/do` (Step 8c, per-task precondition for commit) and `/run-todo` (per-wave ship-token gate before the wave commit). Keep this list current when a new command starts gating on the token.
-
-`ship-check.js` is the tool enforcement behind `SHIP_CHECK_OK` and `SHIP_CHECK_SKIP`, enforced when the commit goes through `commit.js --ship-check`, which both commands always pass: it refuses the commit unless the sealed evidence verifies (or the audited skip applies). No hook forces the flag, so a plain `commit.js` skips the check; passing it is part of those workflows.
-
 ## Critic vs Judge
 
 Two layers govern whether work ships:
@@ -59,7 +55,7 @@ The token belongs to the judge: it is emitted by evidence, not by opinion.
 | Linter clean | Linter output: 0 errors | Partial check, extrapolation |
 | Build succeeds | Build command: exit 0 | Linter passing, logs look good |
 | Bug fixed | Test original symptom: passes | Code changed, assumed fixed |
-| Regression test works | Red-green cycle verified | Test passes once |
+| Regression test works | Seen failing on the bug, then passing; or, when the fix came first, said so | Test passes once, reported as proven |
 | Agent completed | VCS diff shows changes | Agent reports "success" |
 | Requirements met | Line-by-line checklist | Tests passing |
 | Symbol exists (enum/icon/method/path) | Grep finds its definition | "Confirmed present", remembering it |
@@ -67,7 +63,7 @@ The token belongs to the judge: it is emitted by evidence, not by opinion.
 | Symbol/file safe to delete | Grep all consumers (src/tests/js/barrels): none | The AC says "delete X" |
 | Files I claimed to create exist | Re-read each created file: present + correct content | "I wrote it", no write error shown |
 | Fix is in the build I tested | The artifact that ran carries the edit: rebuilt after the change, or a timestamp, hash or marker check | A green run from output built before the edit (a stale binary fakes a green) |
-| This test catches the bug | Inject exactly that one defect, see this test go red for that reason, restore, rebuild, green | A predicted list of reds; several defects injected at once |
+| This test catches the bug | Seen failing on the bug before the fix, or its assertion names the exact value the bug got wrong | Expected values computed by the code under test; breaking working code to see it fail |
 | The check covers this change | Name the gate that ran the check and show its output | A guard that runs only at a later step (CI, deploy, nightly): it is silent at the earlier gate |
 | The gate failed | The gate's verdict line says FAILED | A non-zero exit alone: KILLED and TIMED OUT runs say nothing about the code |
 | Story or epic gated and closed | A gate log line showing exit 0 on the named commit | A checklist tick, or a status header written while the gate was still running |
@@ -91,10 +87,8 @@ Verification finds problems. The job is done when they are fixed and re-verified
 
 Autonomous commands (`/run-todo`, `/do`) are bound by this standard at full strength. Their default is resolve, not report:
 
-- Every finding, nit and up, gets resolved and re-verified. In the pass, by default; `/run-todo` may defer polish to its scheduled mid-epic or final review (`code-review` skill, `references/review-cadence.md`), which then fixes it, so nothing is left unresolved at the end of the run. There is no "logged for the user" tier and no "too small to bother" tier. A report line such as "consider running X" or "Z still needs attention" for something the command could have done itself is a standard violation.
-- **One approved exception: coverage-only `TEST-GAP` findings** (another test demanded, no defect or failing input shown) on a `standard`-tier story are recorded, not written, at every review (`code-review` skill, "Label coverage-only findings"). A gap on a high-stakes surface, a shown failing input, or a wrong or false-green existing test is not coverage-only and is fixed.
-- The only carve-out is scope, not severity. Fix everything within what the pass is examining; do not expand into unrelated already-merged code the review is not looking at, and do not review generated or vendored artifacts (lockfiles, `dist/`, `*.min.*`, snapshots). A genuinely unrelated pre-existing issue outside the pass's scope may be surfaced as a residual follow-up. An in-scope nit is fixed like anything else.
-- **Fixing vs read-only.** Acting passes that edit (`/run-todo`, `/do`) fix every in-scope finding nit and up (`/run-todo` by the end of the run, as above; `/do` in its one pass). Read-only reviews (`/review:code-review`, a `security-auditor` or `code-reviewer` dispatch) surface every finding nit and up, never filtering nits out, so the acting pass or the human resolves them all.
+- What a review finds is handled as the `code-review` skill's `references/review-cadence.md` says: critical and serious findings with a failing example are fixed once; small ones only when quick and needing no new test; the rest are dropped with one line. A report line such as "consider running X" for something the command could have done itself is a standard violation.
+- The limit is also scope. Fix what the pass is examining; do not expand into unrelated already-merged code, and do not review generated or vendored artifacts (lockfiles, `dist/`, `*.min.*`, snapshots).
 - A human-facing report section in an autonomous command is for genuine forks only: mutually-exclusive approaches the user must choose between, irreversible or outward actions (push, publish, delete), work that cannot be auto-resolved (needs a credential, an external decision, a human judgment call), or a phase that halted.
 - The default posture is autonomous: resolve everything that can be resolved, and interrupt only for the forks above.
 
@@ -126,7 +120,7 @@ Rationalizations such as "I'm confident", "just this once", "the linter passed" 
 
 **Tests.** Run the test command, see "34/34 pass", then say "all tests pass". "Should pass now" and "looks correct" are not claims.
 
-**Regression tests (red-green).** Write the test, run it (pass), revert the fix, run it (it must fail), restore, run it (pass). "I've written a regression test" without the red-green cycle is unverified.
+**Regression tests.** Run the test against the bug, see it fail, then fix and see it pass. When the fix came first, say the test was not seen failing; never break working code to prove it.
 
 **Build.** Run the build and see exit 0. A passing linter does not check compilation.
 

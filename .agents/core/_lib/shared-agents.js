@@ -17,6 +17,13 @@ const { hookIdentities, changedTrustHandlers } = require('./codex-hook-identitie
 const STATE_PATH = '.agents/render-state.json';
 const RETIRED_PATH = '.agents/adapters/retired-outputs.json';
 const HOOK_IDENTITIES_PATH = '.codex/hook-identities.json';
+// Native role settings the toolkit used to ship as defaults, by runtime, role and field. An adopter's
+// native `shared-agents.json` entry that still holds one of these is a stale copy and is moved to the
+// current default on update (`project-planner` gained Bash on 2026-11-29: the planning workflows it
+// writes for run plan-check.js and ac-verify.js list on its own output).
+const RETIRED_NATIVE_DEFAULTS = Object.freeze({
+    claude: { 'project-planner': { tools: ['Read, Write, Edit, Grep, Glob'] } },
+});
 const HOOK_IDENTITIES_SOURCE = '.agents/core/_lib/codex-hook-identities.js';
 const COMMAND_NOTICE = '<!-- Generated command entry point from ';
 const normalize = text => text.replace(/\r\n/g, '\n');
@@ -849,6 +856,17 @@ function syncSharedAgents(source, target, options = {}) {
         const defaults = JSON.parse(read(source, rel));
         const obj = fs.existsSync(dest) ? JSON.parse(read(target, rel)) : { ...defaults, roles: {} };
         obj.roles = { ...defaults.roles, ...obj.roles };
+        // A project's native file starts as a copy of the defaults, so an entry still holding a value the
+        // toolkit once shipped is not a project choice: it takes the current default. A value the project
+        // wrote itself (anything not listed) is kept.
+        for (const [name, fields] of Object.entries(RETIRED_NATIVE_DEFAULTS[runtime] || {})) {
+            const current = obj.roles[name];
+            const shipped = defaults.roles && defaults.roles[name];
+            if (!current || !shipped) continue;
+            for (const [field, retired] of Object.entries(fields)) {
+                if (retired.includes(current[field]) && shipped[field] !== undefined && shipped[field] !== current[field]) obj.roles[name] = { ...obj.roles[name], [field]: shipped[field] };
+            }
+        }
         if (runtime === 'claude') for (const [name, native] of migratedNative) obj.roles[name] = { ...obj.roles[name], ...native };
         queue(rel, JSON.stringify(obj, null, 2) + '\n', fs.existsSync(dest));
     }

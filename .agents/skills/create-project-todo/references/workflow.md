@@ -19,7 +19,8 @@ node .claude/core/telemetry-log.js create:project-todo
   ↓
 /create:project-epics-todo          →  docs/work/todo/TODO_epicNN.md     (per-epic checklists — story-level tasks)
   ↓
-/do | /run-todo     →  picks next story, implements, updates checklist
+/run-todo           →  runs /do on every story, gates, commits, updates checklist
+/do                 →  builds one story
 ```
 
 ## Agent Delegation
@@ -198,7 +199,7 @@ Epic 2 (Story 2.1) → Epic 3 (Story 3.2) → Epic 5 (Story 5.1) → ... → tot
 > **Next steps:**
 > - Run `/create:project-epics-todo all` to generate all per-epic checklists
 > - Or run `/create:project-epics-todo {N}` for a single epic
-> - Then `/do` to begin implementation
+> - Then `/run-todo` to build the project
 ```
 
 ### 7. Validate (main agent)
@@ -235,15 +236,8 @@ Follow the **Post-Command Commit Convention** in `.agents/startup-reference.md`.
 
 ## Lightweight Status Update
 
-Other commands update the master index after epic-level changes. This is the lightweight update protocol — it patches status, it does NOT regenerate.
+Other commands update the master index after epic-level changes.
 
 ### Update Protocol (for `/do` and `/run-todo`)
 
-After completing a story:
-
-1. **Find the master index**: Glob for `docs/TODO_*.md` (at docs root, not `docs/work/todo/`)
-2. **If no index exists**: Skip — the user hasn't run `/create:project-todo` yet
-3. **Update the Epic Index row**: Increment "Done" count in the Stories column for the epic. If all stories in the epic are done, change status from `[>]` to `[x]`.
-4. **Update Phase Map**: Recalculate "Done" count for the phase. If all epics in the phase are `[x]`, update Phase status to COMPLETE and check the Phase Gate.
-5. **Update "Last updated" date**
-6. **DO NOT regenerate** the full index — just patch the specific cells. For a full refresh, the user should run `/create:project-todo` again.
+Both run `node .claude/core/status.js --regen-master`, which refreshes the counts and statuses from the checklists. No index: skip.

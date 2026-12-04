@@ -1,0 +1,10 @@
+# Domdhi.Agents toolkit files: the updater and the renderer own their exact bytes,
+# so a formatter rewrite breaks the managed-block markers and the render ledger.
+# (Written only in a project that uses Prettier.)
+.agents/
+.claude/
+.codex/
+CLAUDE.md
+AGENTS.md
+docs/.output/
+.playwright/

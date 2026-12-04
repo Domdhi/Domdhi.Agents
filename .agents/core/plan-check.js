@@ -25,11 +25,64 @@
 // `--overlap IDS` answers the same question for an exact set of stories, so a run that merged or split waves asks
 // about the wave it really dispatches.
 
+const fs = require('fs');
+const path = require('path');
 const { readTodoFile } = require('./todo-completion');
 const { checkReleaseSlices, findHeaderStories, dependenciesOf, INLINE_FIELD } = require('./release-slice');
+const { loadRules, checkPathAccess } = require('./_lib/guardrail-rules');
+const { resolveProjectRoot } = require('./_lib/project-root');
+
+// A lockfile is written by its package manager over the shell, which the path tiers do not gate: a story that
+// lists one (because `npm install` changes it) is runnable, so it is never an UNWRITABLE_FILE.
+const PACKAGE_MANAGER_WRITTEN = /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/;
+
+const GATED_FIELD = /^\s*(?:[-*]\s*)?\*\*Owner-gated:\*\*\s*(.+)$/im;
+const OWNERSHIP_FIELD = /^\s*(?:[-*]\s*)?\*\*Ownership:\*\*\s*(.+)$/im;
+
+/**
+ * Why a story is the owner's to do, or null: an `**Owner-gated:** <what the owner does>` field, or an
+ * `**Ownership:**` line that says `owner-gated`. Accounts, keys, machine setup, DNS, deploys and sign-offs.
+ * @param {string|null} block the story's text (storyBlock)
+ */
+function ownerGate(block) {
+    if (!block) return null;
+    const field = GATED_FIELD.exec(block);
+    if (field) return field[1].trim();
+    const own = OWNERSHIP_FIELD.exec(block);
+    return own && /owner-gated/i.test(own[1]) ? own[1].trim() : null;
+}
+
+/**
+ * The project's guardrail path tiers (shipped rules plus its project override), or null when it has none.
+ * @param {string} root
+ */
+function loadPathRules(root) {
+    const file = path.join(root, '.claude', 'guardrail-rules.yaml');
+    if (!fs.existsSync(file)) return null;
+    return { root, rules: loadRules(file) };
+}
 
 const MAX_MODIFIED = 5;
 const MAX_CREATED = 2;
+// The created cap exists to keep one agent's context small: it counts source and test files. Configuration,
+// manifests, docs and static assets a scaffold story creates are small and mechanical, so they have their own,
+// larger cap (a repo-setup story legitimately creates a package.json, a tsconfig, a lint and a format config, a
+// .gitignore and a README at once; 184 of 340 generated stories broke the flat cap of 2).
+const MAX_SCAFFOLD_CREATED = 12;
+// A new module is its file, its barrel and its test: the story's own tests have their own cap (2026-11-29), and an
+// `index` barrel that only re-exports counts with the scaffold files.
+const MAX_TEST_CREATED = 3;
+const TEST_PATH = /(?:^|\/)(?:__tests__|tests?)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]+\.py$|_test\.(?:py|go)$|Tests?\.cs$/;
+const isTestPath = file => TEST_PATH.test(String(file));
+const SCAFFOLD_BASENAME = /^(?:\.[^/]*rc(?:\.[a-z]+)?|\.editorconfig|\.gitignore|\.gitattributes|\.npmrc|\.nvmrc|\.node-version|\.tool-versions|\.dockerignore|\.env\.example|\.dev\.vars\.example|package\.json|pnpm-workspace\.yaml|tsconfig(?:\.[\w-]+)?\.json|jsconfig\.json|[\w.-]+\.config\.(?:[cm]?[jt]s|json|ya?ml|toml)|wrangler\.(?:jsonc?|toml)|Dockerfile|docker-compose\.ya?ml|Makefile|pyproject\.toml|requirements[\w.-]*\.txt|Cargo\.toml|go\.mod|[\w.-]+\.csproj|LICENSE(?:\.\w+)?|README(?:\.\w+)?|CHANGELOG(?:\.\w+)?)$/i;
+const SCAFFOLD_EXT = /\.(?:md|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|txt)$/i;
+// A barrel: `index.ts` (or .js, .tsx, .mjs ...) that re-exports the module beside it.
+const BARREL = /^index\.[cm]?[jt]sx?$/i;
+/** True for a created path that is configuration, a manifest, a doc or a static asset rather than source or a test. */
+function isScaffoldPath(file) {
+    const base = String(file).split('/').pop();
+    return SCAFFOLD_BASENAME.test(base) || SCAFFOLD_EXT.test(base) || BARREL.test(base);
+}
 const USAGE = 'Usage: plan-check.js TODO_PATH [--strict] [--deps-from SIBLING_TODO]... [--ready] [--waves [--open] [--later-approved]] [--overlap ID,ID,...]';
 // INLINE_FIELD (release-slice.js) splits a field written after another on one line: `**Files:** a, b · **Agent budget:** 2 modified`.
 // Release-slice errors that mean the index was not read, so a body-vs-index comparison is meaningless.
@@ -409,8 +462,15 @@ function checkPlan(todoText, options = {}) {
     // With the later slice approved, a run continues past the ship gate, so its open later stories follow the core
     // layers (layerStories keeps them after every core story).
     const inSlice = story => story.release === sliceRelease || (Boolean(options.laterApproved) && sliceRelease === 'core' && story.release === 'later');
+    // An owner-gated story is the person's to do: never dispatched, never a stop. It leaves the open waves, and a
+    // story that needs it waits (below), so a run builds everything else and reports these at the end.
+    result.ownerGated = result.stories
+        .filter(story => story.status !== 'done' && story.status !== 'deferred')
+        .map(story => ({ id: story.id, gate: ownerGate(storyBlock(todoText, story.id)) }))
+        .filter(entry => entry.gate);
+    const gatedIds = new Set(result.ownerGated.map(entry => entry.id));
     const openIds = new Set(result.stories
-        .filter(story => inSlice(story) && story.status !== 'done' && story.status !== 'deferred' && story.status !== 'blocked')
+        .filter(story => inSlice(story) && story.status !== 'done' && story.status !== 'deferred' && story.status !== 'blocked' && !gatedIds.has(story.id))
         .map(story => story.id));
     for (let changed = true; changed;) {
         changed = false;
@@ -435,7 +495,23 @@ function checkPlan(todoText, options = {}) {
         const modified = story.files.filter(file => !file.created).length;
         const created = story.files.length - modified;
         if (modified > MAX_MODIFIED) error('BUDGET', story.id, story.line, `Story ${story.id} modifies ${modified} files; the cap is ${MAX_MODIFIED}.`);
-        if (created > MAX_CREATED) error('BUDGET', story.id, story.line, `Story ${story.id} creates ${created} files; the cap is ${MAX_CREATED}.`);
+        const scaffold = story.files.filter(file => file.created && isScaffoldPath(file.path)).length;
+        const tests = story.files.filter(file => file.created && !isScaffoldPath(file.path) && isTestPath(file.path)).length;
+        const authored = created - scaffold - tests;
+        if (authored > MAX_CREATED) error('BUDGET', story.id, story.line, `Story ${story.id} creates ${authored} source files; the cap is ${MAX_CREATED} (its tests, barrels, configuration, manifests, docs and assets are counted separately).`);
+        if (tests > MAX_TEST_CREATED) error('BUDGET', story.id, story.line, `Story ${story.id} creates ${tests} test files; the cap is ${MAX_TEST_CREATED}.`);
+        if (scaffold > MAX_SCAFFOLD_CREATED) error('BUDGET', story.id, story.line, `Story ${story.id} creates ${scaffold} configuration, manifest, doc or asset files; the cap is ${MAX_SCAFFOLD_CREATED}.`);
+        // A story must never list a file the run is forbidden to write: that is found here, at planning time, not
+        // mid-run. The Main Agent's write is judged (a subagent-only wall is handled by run-todo's dispatch rules).
+        if (options.pathRules) {
+            for (const file of story.files) {
+                if (PACKAGE_MANAGER_WRITTEN.test(file.path)) continue;
+                const access = checkPathAccess(path.join(options.pathRules.root, file.path), 'write', options.pathRules.rules, null);
+                if (!access.allowed) {
+                    error('UNWRITABLE_FILE', story.id, story.line, `Story ${story.id} lists ${file.path}, which no agent may write (${access.tier}: ${access.reason}). Remove it from Files: it is a secret, a VCS internal, the guardrail's own override or a secret-scan suppression list, and a run must not plan to change it.`);
+                }
+            }
+        }
         if (info.budget && info.exact && story.filesResolved) {
             const agrees = (claim, actual) => (claim.bound ? actual <= claim.n : actual === claim.n);
             if (!agrees(info.budget.modified, modified) || !agrees(info.budget.created, created)) {
@@ -528,6 +604,14 @@ function storyFiles(todoText, id) {
     return { files: story.files.map(file => ({ path: file.path, created: file.created })), filesResolved: story.filesResolved, hasFiles: story.hasFiles, filesExact: story.filesExact };
 }
 
+/** The other `TODO_epic*.md` files beside an epic checklist; none for any other TODO. */
+function siblingEpics(todo) {
+    const dir = path.dirname(todo);
+    const isEpic = name => /^TODO_epic.*\.md$/.test(name);
+    if (!isEpic(path.basename(todo)) || !fs.existsSync(dir)) return [];
+    return fs.readdirSync(dir).filter(name => isEpic(name) && name !== path.basename(todo)).sort().map(name => path.join(dir, name));
+}
+
 function main(args = process.argv.slice(2)) {
     const fail = (code, message) => ({ ok: false, errors: [{ code, storyId: null, line: null, message }] });
     const flags = new Set();
@@ -556,12 +640,20 @@ function main(args = process.argv.slice(2)) {
             for (const story of checkReleaseSlices(readTodoFile(other)).stories) if (!external.has(story.id)) external.set(story.id, { ...story, file: other });
         }
         text = readTodoFile(args[0]);
+        // An epic checklist depends on the other epics' checklists beside it: read them unless the caller named its own.
+        for (const other of depsFrom.length ? [] : siblingEpics(args[0])) {
+            let stories = [];
+            try { stories = checkReleaseSlices(readTodoFile(other)).stories; } catch { /* an unreadable sibling resolves nothing */ }
+            for (const story of stories) if (!external.has(story.id)) external.set(story.id, { ...story, file: other });
+        }
     } catch {
         console.log(JSON.stringify(fail('INVALID_TODO_FILE', 'Every TODO must be an existing ordinary bounded file.'), null, 2));
         return 1;
     }
     try {
-        result = checkPlan(text, { strict: flags.has('--strict'), external, laterApproved: flags.has('--later-approved') });
+        let pathRules = null;
+        try { pathRules = loadPathRules(resolveProjectRoot(process.cwd())); } catch { pathRules = null; }
+        result = checkPlan(text, { strict: flags.has('--strict'), external, laterApproved: flags.has('--later-approved'), pathRules });
     } catch (err) {
         console.log(JSON.stringify(fail('PLAN_CHECK_FAILED', `plan-check could not analyse the TODO: ${err && err.message}`), null, 2));
         return 1;
@@ -587,5 +679,5 @@ function main(args = process.argv.slice(2)) {
     return result.ok ? 0 : 1;
 }
 
-module.exports = { checkPlan, storyBlock, storyFiles, main };
+module.exports = { checkPlan, storyBlock, storyFiles, main, loadPathRules, isScaffoldPath, ownerGate };
 if (require.main === module) process.exitCode = main();

@@ -32,16 +32,16 @@ The reviewer's job is to diagnose, document and communicate, not to rewrite or r
 
 **Independent review starts from persisted scope.** Before dispatching a reviewer, write the review scope (stories, AC, changed files, constraints and evidence locations) to the run's work folder, and start a fresh reviewer from that file rather than from the implementer's conversation, so it judges the diff independently. Independence means a different prior, not just a different agent: a reviewer handed the implementer's framing, an earlier review's conclusions or the plan's assumptions shares their blind spots, and two such reviews agreeing count as one. Give it the scope and the code, not earlier verdicts.
 
-**When to review** (per wave, mid-epic and final, and what can wait) is in [references/review-cadence.md](references/review-cadence.md), shared by `/todo`, `/do` and `/run-todo`. This section covers a single review.
+**When to review, what counts as a finding and what gets fixed** is in [references/review-cadence.md](references/review-cadence.md), shared by `/todo`, `/do` and `/run-todo`. Read it before dispatching or writing a review. This section covers a single review.
 
-**One review pass, then done.** A scope gets exactly one review pass: one fresh `code-reviewer`, plus `security-auditor` in the same pass when firm line 2 of the review cadence applies (money, authentication or access; the reference defines access). There is no closure pass, no re-review of fixes and no second reviewer. Scope means the thing reviewed: the mid-epic and final reviews are separate scopes (cross-wave seams and drift, deferred items, the run's acceptance criteria), not re-reviews of fixes. The review is done when all three hold:
-1. every finding is fixed, or is recorded as not fixed with a one-line reason. The reasons are: the finding is wrong; it is out of scope and has a named follow-up; it is a coverage-only `TEST-GAP` on a `standard`-tier scope; or it is polish that [references/review-cadence.md](references/review-cadence.md) lets wait for the scheduled mid-epic or final review, which fixes it. That last reason is for a per-wave review only: the final review has nothing later to defer to, so nothing leaves the run except for the first three reasons;
-2. each fix is proven by a test or a command that would fail without it;
+**One review pass, then done.** A run gets one review of its finished work: one fresh `code-reviewer`, plus `security-auditor` in the same pass when firm line 2 of the review cadence applies.  There is no per-story review, no closure pass, no re-review of fixes, no second reviewer and no outside review of a finished epic. The review is done when all three hold:
+1. every CRITICAL, and every MAJOR with a failing example, is fixed with one regression test, or recorded as wrong or moved to the later story that owns it. MINOR and NIT are fixed only as a small edit that needs no new test, and otherwise dropped with one line;
+2. the review's own failing examples now pass;
 3. the gate is green after the last fix.
 
-**Label coverage-only findings `TEST-GAP`.** A finding whose only demand is another test (a missing edge case, another input, more branch coverage) with no failing input or defect shown is a `TEST-GAP`. On a `standard`-tier scope (a wave's tier is its highest story tier) it is recorded, not written, at every review including the mid-epic and final: more tests there cost more than the unshown defect risks. This is the one finding that never gets fixed. It is fixed like any other finding on a `deep` (high-stakes) scope, when it sits on the surface that made a story high-stakes, when the reviewer shows a failing input, or when the existing test is wrong or false-green (those are not coverage-only). Do not demand exact-value pins on tuning, copy, layout or other non-contract values; ask for an invariant or bound.
+**Every finding that asks for a change carries a failing example** (input, what happens, what should happen, who it hurts). A finding whose only demand is another test is a `TEST-GAP`: it is listed and never written. Do not demand exact-value pins on tuning, copy, layout or other non-contract values. A clean review is a good result; do not look for more because the list is short.
 
-Then commit. A new problem found while fixing is fixed and tested, not reviewed again. Do not dispatch another reviewer to confirm fixes or to look for more. If a fix needs a real design decision, ask the user once and carry on. Record the review in a tracked findings report, not only in scratch.
+Then commit. Do not dispatch another reviewer to confirm fixes or to look for more. If a fix needs a real design decision, ask the user once and carry on. Record the review in a tracked findings report, not only in scratch.
 
 **Diagnose, don't rewrite: this is full compliance with the operating standard.** The standard is "resolve it or don't report it," and for the reviewer role it translates rather than relaxes: the reviewer's "resolve" is an exhaustive, precise, immediately actionable finding (`file:line` plus a concrete fix), handed to the orchestrator who performs the resolution. Writing the fix would contaminate the field being examined, and a `code-reviewer`/`security-auditor` has no `Edit` tool. "Fix everything you find" (Section 4) is therefore a scope-of-attention rule: nothing you spot is out of bounds, and it is executed as a fix-ready finding. The loop still closes in one pass.
 
@@ -102,11 +102,9 @@ Run Stage 1 before Stage 2. Do not run quality review while spec compliance has 
 - **Keep counting guards meaningful after extraction.** When a refactor moves a literal into a helper, find guards that count that literal. Check that they still measure the risky call sites, with a violating control that fails. A smaller count alone can make a broken guard appear green.
 <!-- @@project-additions:end -->
 
-## 4. Pre-existing Issues Are In Scope
+## 4. Pre-existing Issues
 
-Fix everything you find during review; pre-existing issues are not exempt. If a pre-existing problem is inside a file you are already touching, flag and fix it. "That wasn't introduced in this PR" is not a reason to let a bug stand.
-
-The only exception: a pre-existing issue that is genuinely large (separate domain, needs its own ADR) is filed as a follow-up story.
+Review the change. Report a pre-existing problem only when it is CRITICAL or the change makes it reachable; otherwise leave it.
 
 ---
 

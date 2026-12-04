@@ -18,9 +18,9 @@ These routes choose depth; they do not skip prerequisites. A real planning docum
 
 ## The orchestration spine
 
-For delivery, the main owner gathers task context and persists a plan before implementation. Ownership/dependencies determine safe wave boundaries. Relevant roles apply domain skills; the owner independently checks all AC and current build/test evidence, resolves findings, records the ship token where required and commits owned artifacts.
+For delivery, the main owner writes a short plan. Files and dependencies decide what can be built together. Each builder runs `do` on one story and writes its own tests; the owner checks the acceptance criteria and the gate, then commits.
 
-`do` handles one task. `run-todo` handles all stories, checkpoints each wave, requires risk-routed reviews and includes middle/final cross-wave checks where applicable. `run-tests` executes manual/E2E checks and persists results. Their full thresholds, flags and templates live in the authored procedures, not duplicated here.
+`do` handles one task. `run-todo` handles all stories and reviews the epic once, at the end. `run-tests` executes manual/E2E checks and persists results. Their full thresholds, flags and templates live in the authored procedures, not duplicated here.
 
 Adopter gates check the application, even after agent-file changes. Toolkit tests belong only in this workshop. Runtime helper examples translate `.claude/core/` to `.codex/core/` in Codex while retaining arguments and gates.
 

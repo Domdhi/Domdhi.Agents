@@ -467,6 +467,16 @@ describe('refusalReason (AC2)', () => {
     'npm run-script lint',
     'npm test -- --reporter=dot',
     'npx vitest run a.test.js',
+    // pnpm, yarn and bun under npm's rules (a pnpm repo, 2026-11-29)
+    'pnpm test',
+    'pnpm run build',
+    'pnpm test -- --reporter=dot',
+    'pnpm exec vitest run a.test.js',
+    'yarn test',
+    'yarn run lint',
+    'yarn exec vitest run a.test.js',
+    'bun test',
+    'bun run build',
     'git status',
     'git log --oneline -5',
     'git diff HEAD',
@@ -513,6 +523,20 @@ describe('refusalReason (AC2)', () => {
     ['nodejs', 'nodejs a.js'],
   ])('refuses a first token outside the allowlist (%s)', (_label, command) => {
     expect(typeof subject().refusalReason(command, { root: binRoot() })).toBe('string');
+  });
+
+  it.each([
+    ['pnpm install', 'pnpm install', /pnpm "install" is not allowed/],
+    ['pnpm add', 'pnpm add left-pad', /pnpm "add" is not allowed/],
+    ['pnpm dlx (fetches a package)', 'pnpm dlx cowsay hi', /pnpm "dlx" is not allowed/],
+    ['the bare script shorthand', 'pnpm build', /pnpm "build" is not allowed/],
+    ['a pnpm option outside the set', 'pnpm run --filter web build', /pnpm option "--filter"/],
+    ['pnpm exec of a missing binary', 'pnpm exec not-installed', /pnpm exec "not-installed" is not an executable/],
+    ['pnpm exec of a path', 'pnpm exec ./x.sh', /not a bare binary name/],
+    ['yarn add', 'yarn add left-pad', /yarn "add" is not allowed/],
+    ['bun x (fetches a package)', 'bun x cowsay', /bun "x" is not allowed/],
+  ])('refuses %s', (_label, command, reason) => {
+    expect(subject().refusalReason(command, { root: binRoot() })).toMatch(reason);
   });
 
   it.each([

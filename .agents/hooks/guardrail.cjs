@@ -48,6 +48,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 
 // Dependencies load inside one try: a load failure must exit 2, not die with status 1
 // (non-blocking in Claude Code). Run as the hook, `runClaudeHook` reports it and exits 2;
@@ -231,6 +232,17 @@ function checkRules(command, rules) {
  */
 function hasCommandSubstitution(s) {
     return /\$\(|`/.test(s);
+}
+
+/**
+ * Blank the path operands of `git check-ignore` (2026-11-29). It answers whether a path is ignored and never
+ * reads the file, so `git check-ignore -v .env.local` (a setup story proving its secrets are ignored) is not a
+ * secret access. Only that one command's operands are blanked, up to its separator; a segment holding a
+ * substitution or a backtick is left whole, so nothing can be hidden behind it.
+ */
+function stripIgnoreQueries(command) {
+    // Operands, then only the stream redirections that write nothing (`2>&1`, `>/dev/null`).
+    return String(command).replace(/(^|[;&|\n(]\s*)(git(?:\s+-C\s+[^\s;&|]+)?\s+check-ignore)\b([^;&|\n`$()<>]*(?:\d?>&\d\s*|\d?>\s*\/dev\/null\s*)*)(?=$|[;&|\n)])/g, '$1$2');
 }
 
 function stripCommitMessages(command) {
@@ -507,7 +519,7 @@ function parseDirChange(segment) {
     return { kind: 'cd', target: operands[0] };
 }
 
-function applyDirChange(dirs, change, allDirs) {
+function applyDirChange(dirs, change, allDirs, created = new Set()) {
     if (change.kind === 'popd') return Array.from(allDirs);
     let target = change.target;
     if (target === undefined) target = '~';
@@ -519,9 +531,27 @@ function applyDirChange(dirs, change, allDirs) {
         const resolved = path.resolve(current, target);
         const real = realDirectory(resolved);
         if (real) add(real);
+        // An earlier `mkdir` in the same command makes this directory: the cd lands there.
+        else if (created.has(resolved)) add(resolved);
         else { add(resolved); add(current); }
     }
     return next;
+}
+
+/** Directories a `mkdir` segment creates, resolved against the directories it may run in. */
+function mkdirTargets(segment, dirs) {
+    const m = normalizeSegmentHead(segment).match(/^(?:\S*\/)?mkdir\s+([\s\S]*)$/);
+    if (!m) return [];
+    const out = [];
+    for (const operand of tokenizeArgs(m[1])) {
+        if (typeof operand !== 'string' || !operand || operand.startsWith('-') || /[$`*?]/.test(operand)) continue;
+        for (const d of dirs) {
+            out.push(path.resolve(d, operand));
+            // `mkdir -p a/b/c` makes every ancestor too.
+            for (let p = path.dirname(path.resolve(d, operand)); p !== path.dirname(p); p = path.dirname(p)) out.push(p);
+        }
+    }
+    return out;
 }
 
 /**
@@ -539,12 +569,14 @@ function planCommand(command, baseDirs) {
     const steps = [];
     let dirs = baseDirs.slice();
     let changed = false;
+    const created = new Set();
     for (const segment of splitQuoteAware(command)) {
         steps.push({ text: segment, dirs });
+        for (const made of mkdirTargets(segment, dirs)) created.add(made);
         const change = parseDirChange(segment);
         if (!change) continue;
         changed = true;
-        dirs = applyDirChange(dirs, change, all);
+        dirs = applyDirChange(dirs, change, all, created);
         for (const d of dirs) all.add(d);
     }
     return changed ? { steps, allDirs: Array.from(all), changed } : single;
@@ -558,6 +590,113 @@ function insideProject(abs, baseDirs) {
         if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) return true;
     }
     return false;
+}
+
+/**
+ * True for a path in the OS temp area (the harness's session scratchpad lives there) that is not inside the
+ * project. The subagent tier guards the project's gate and hooks; a scratch copy under /tmp is not read by
+ * either, so a probe that writes `tsconfig.json` or links `node_modules` there is not a wall breach. A path
+ * outside the temp area (a user-level `~/.claude/settings.json`) stays judged, and so does a project that
+ * itself lives under the temp area.
+ */
+function isOutsideProjectScratch(abs, baseDirs) {
+    if (insideProject(abs, baseDirs)) return false;
+    // A scratch path that reaches the project through a symlink (`/tmp/x/core` -> the project's .agents/core)
+    // is a project path: judge the real location of its nearest existing ancestor.
+    for (let p = abs; p !== path.dirname(p); p = path.dirname(p)) {
+        let real;
+        try { real = fs.realpathSync(p); } catch { continue; }
+        if (insideProject(path.join(real, path.relative(p, abs)), baseDirs)) return false;
+        break;
+    }
+    const temps = new Set(['/tmp', '/var/tmp', os.tmpdir()]);
+    for (const t of [...temps]) { try { temps.add(fs.realpathSync(t)); } catch { /* not on disk */ } }
+    for (const t of temps) {
+        const rel = path.relative(t, abs);
+        if (rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)) return true;
+    }
+    return false;
+}
+
+// What `NAME=$(mktemp ...)` stands for when a later delete through `$NAME` is judged: a new folder in the temp area.
+const TEMP_STAND_IN = '/tmp/mktemp-scratch';
+
+/**
+ * Substitute `$NAME` / `${NAME}` with the literal a plain `NAME=value` segment earlier in the same command
+ * assigned (`S=/tmp/x; rm -rf $S/probe`). `NAME=$(mktemp ...)` with no directory option and a template with no
+ * slash makes a new folder in the temp area, so it stands for one there (`D=$(mktemp -d); rm -rf "$D"`). Any
+ * other value (a substitution, a variable, a glob) is unknown: the name is left alone and an earlier value of it
+ * is forgotten, so `S=/tmp/x; S=$HOME; rm -rf $S` is judged as written. A name used before its assignment is
+ * left alone too. Only judging uses this; the command runs as written.
+ */
+function expandAssignments(command) {
+    const text = String(command);
+    const assign = /(^|[;&|\n]\s*|&&\s*)([A-Za-z_][A-Za-z0-9_]*)=/g;
+    const literal = /^("[^"$`]*"|'[^']*'|[^\s;&|$`'"*?]+)(?=\s*(?:$|[;&|\n]))/;
+    const temp = /^("?)\$\(\s*mktemp(?:\s+-[dqtu]+)*(?:\s+[A-Za-z0-9._-]*X{3,}[A-Za-z0-9._-]*)?\s*\)\1(?=\s*(?:$|[;&|\n]))/;
+    const found = [];
+    for (let m; (m = assign.exec(text));) {
+        const rest = text.slice(m.index + m[0].length);
+        const lit = literal.exec(rest);
+        const made = lit ? null : temp.exec(rest);
+        const value = lit ? lit[1].replace(/^(["'])([\s\S]*)\1$/, '$2') : made ? TEMP_STAND_IN : null;
+        found.push({ name: m[2], value, end: m.index + m[0].length + (lit ? lit[0].length : made ? made[0].length : 0) });
+    }
+    if (!found.some(f => f.value !== null)) return text;
+    let out = '';
+    let at = 0;
+    const known = new Map();
+    for (const f of found) {
+        out += substitute(text.slice(at, f.end), known);
+        if (f.value === null) known.delete(f.name);
+        else known.set(f.name, f.value);
+        at = f.end;
+    }
+    return out + substitute(text.slice(at), known);
+}
+
+function substitute(chunk, known) {
+    if (!known.size) return chunk;
+    return chunk.replace(/\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g, (whole, braced, bare) => {
+        const name = braced || bare;
+        return known.has(name) ? known.get(name) : whole;
+    });
+}
+
+/** The path a write lands on: the real location of its nearest existing ancestor, joined with the rest. */
+function realLocation(abs) {
+    for (let p = abs; p !== path.dirname(p); p = path.dirname(p)) {
+        try { return path.join(fs.realpathSync(p), path.relative(p, abs)); } catch { /* not on disk yet */ }
+    }
+    return abs;
+}
+
+// A heredoc body is data unless its command is a shell or an interpreter that runs it.
+const HEREDOC_RUNNERS = /^(?:sudo\s+)?(?:\S*\/)?(?:ba|z|k|da)?sh\b|^(?:\S*\/)?(?:node|nodejs|python[0-9.]*|py|ruby|perl|php|deno|bun|pwsh|powershell|psql|mysql|sqlite3)\b/i;
+
+/**
+ * Blank the bodies of heredocs whose command only receives text (`cat > notes.md <<'EOF'`), so a path written
+ * in the prose is not read as a write target. A heredoc fed to a shell or an interpreter keeps its body: there
+ * the body runs.
+ */
+function stripDataHeredocs(command) {
+    const lines = String(command).split('\n');
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        out.push(line);
+        const m = line.match(/<<(-?)\s*(['"]?)([A-Za-z_][\w]*)\2/);
+        if (!m) continue;
+        const head = line.slice(0, m.index).split(/&&|\|\||[;|]/).pop().trim();
+        const runs = HEREDOC_RUNNERS.test(head) || /\|\s*(?:\S*\/)?(?:ba|z)?sh\b/.test(line.slice(m.index));
+        let j = i + 1;
+        while (j < lines.length && (m[1] ? lines[j].replace(/^\t+/, '') : lines[j]) !== m[3]) j++;
+        if (runs) continue;
+        for (let k = i + 1; k < j && k < lines.length; k++) out.push('');
+        if (j < lines.length) out.push(lines[j]);
+        i = j;
+    }
+    return out.join('\n');
 }
 
 /**
@@ -1080,7 +1219,7 @@ function processEvent(parsedJson) {
     const command = (toolInput.command || '').trim();
     if (!command) return null;
 
-    const sanitizedCommand = stripCommitMessages(command);
+    const sanitizedCommand = stripIgnoreQueries(stripCommitMessages(command));
 
     // agent_id is present only inside a subagent; ANY defined value marks one (the same rule
     // as checkPathAccess and path-guardrail.cjs), so it is passed through untouched.
@@ -1096,12 +1235,21 @@ function processEvent(parsedJson) {
     }
     if (isSubagent) rules = applySubagentDefaults(rules);
 
-    const decision = checkRules(sanitizedCommand, rules);
+    let decision = checkRules(sanitizedCommand, rules);
+    // `S=/tmp/x; rm -rf $S/probe` names its target through a variable set earlier in the same command. The
+    // expanded spelling is judged too: a block either spelling hits stands, and a nudge the expanded spelling
+    // clears (a disposable scratch path) is lifted. Path tiers below see the expanded targets.
+    const expandedCommand = expandAssignments(sanitizedCommand);
+    if (expandedCommand !== sanitizedCommand) {
+        const expanded = checkRules(expandedCommand, rules);
+        if (expanded.action === 'block') decision = expanded;
+        else if (decision.action === 'nudge' && expanded.action !== 'nudge') decision = expanded;
+    }
 
     // M3 — relative targets resolve against the payload cwd and any `cd`/`pushd` earlier in the
     // command, not only the project root.
     const baseDirs = baseDirectories(parsedJson && parsedJson.cwd);
-    const plan = planCommand(sanitizedCommand, baseDirs);
+    const plan = planCommand(expandedCommand, baseDirs);
 
     // Coarse, secret-safe path class for delete-style commands (C1). null for
     // non-delete commands; carried on the telemetry of delete-relevant branches.
@@ -1164,21 +1312,29 @@ function processEvent(parsedJson) {
     // and the path literals of an inline write script go through the same tier as the Write
     // hook. Not a wall (see the header); runs before the nudge for the same reason as above.
     if (isSubagent) {
+        // Heredoc bodies that only feed text to a command are data: a path named in a note is not a target.
+        const dataCommand = command.includes('<<') ? stripDataHeredocs(expandedCommand) : expandedCommand;
+        const dataPlan = dataCommand === expandedCommand ? plan : planCommand(dataCommand, baseDirs);
         const writeTargets = [
-            ...collectTargets(plan, baseDirs, extractWriteTargets),
+            ...collectTargets(dataPlan, baseDirs, extractWriteTargets),
             // An inline script is scanned whole (the segment splitter cuts it at its parentheses), so
             // its relative literals are tried under every directory the command visits.
-            ...extractInlineScriptTargets(sanitizedCommand).map((p) => ({ p, abs: resolveCandidates(p, plan.allDirs, baseDirs, plan.changed) })),
+            ...extractInlineScriptTargets(dataCommand).map((p) => ({ p, abs: resolveCandidates(p, dataPlan.allDirs, baseDirs, dataPlan.changed) })),
         ];
         for (const target of writeTargets) {
             for (const absPath of target.abs) {
-                const access = checkPathAccess(absPath, 'write', rules, context);
-                if (!access.allowed) return denyResult(command, access, pathClass);
+                if (isOutsideProjectScratch(absPath, baseDirs)) continue;
+                // Judge the lexical spelling and, when an ancestor is a symlink, the real location it writes to.
+                for (const candidate of new Set([absPath, realLocation(absPath)])) {
+                    const access = checkPathAccess(candidate, 'write', rules, context);
+                    if (!access.allowed) return denyResult(command, access, pathClass);
+                }
             }
         }
         // tar -C / unzip -d / git restore <dir>: the files written are not named, so the directory must not hold a protected path.
         for (const target of collectTargets(plan, baseDirs, extractDirectoryWrites)) {
             for (const absPath of target.abs) {
+                if (isOutsideProjectScratch(absPath, baseDirs)) continue;
                 const access = checkDirectoryWrite(absPath, rules, context);
                 if (!access.allowed) return denyResult(command, access, pathClass);
             }
@@ -1293,6 +1449,9 @@ module.exports = {
     extractDeletePaths,       // rm-family delete targets across chained segments (G1)
     extractAltDeleteTargets,  // find/truncate/shred/redirect targets (G3)
     extractWriteTargets,      // cp/mv/tee/dd/sed -i destinations (SF-1.8, subagent only)
+    expandAssignments,        // NAME=value earlier in a command → its later $NAME is judged as the literal (2026-11-29)
+    stripDataHeredocs,        // heredoc bodies fed to a text command are data, not write targets
+    isOutsideProjectScratch,  // the OS temp area outside the project is not under the subagent tier
     extractInlineScriptTargets, // path literals of an inline write script (SF-1.8, subagent only)
     extractDirectoryWrites,   // tar -C / unzip -d / git restore directories (subagent only)
     extractPatchApplications, // patch / git apply / git am (subagent only)

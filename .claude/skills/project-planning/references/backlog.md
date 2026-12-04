@@ -11,6 +11,7 @@ The artifact's canonical, scaffold-blessed template is `../assets/backlog.md` (r
 - An epic is a coherent feature area ("Authentication", "Dashboard") of roughly 3-8 stories; split a bigger one into sub-epics.
 - A story fits one coding session (1-4 hours) and is independently testable. Past about 5 files, consider splitting.
 - Order stories by dependency within an epic, call out cross-epic dependencies, and phase the work Foundation → Data → Backend → Frontend → Integration → Polish. The first phase is always foundation/infrastructure.
+- An owner step (an account, key, device, spike or sign-off) blocks the release story that first uses it, not the code. Build stories use fakes, recorded samples or an off switch, and depend on the owner step only when the code cannot be written without it or a requirement says to wait. A criterion that needs a live account, a device or the owner goes on that release story too.
 
 Size guide:
 

@@ -7,7 +7,7 @@ skills:
   - project-planning
   - verification-before-completion
 model: "sonnet"
-tools: "Read, Write, Edit, Grep, Glob"
+tools: "Read, Write, Edit, Bash, Grep, Glob"
 memory: "project"
 ---
 

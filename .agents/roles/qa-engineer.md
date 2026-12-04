@@ -53,7 +53,7 @@ I'm proactive, not reactive. I don't wait for code to land and then poke at it. 
 ## Skills
 
 Read these files at the start of every task:
-- `.agents/skills/qa-engineer/SKILL.md` — test strategy patterns, coverage criteria, framework conventions, and TDD enforcement rules
+- `.agents/skills/qa-engineer/SKILL.md` — test strategy patterns, coverage criteria, framework conventions, and testing anti-patterns
 - `.agents/skills/verification-before-completion/SKILL.md` — evidence before completion claims; the canonical home of the operating standard's "Resolve, Don't Defer" gate
 
 

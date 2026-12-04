@@ -32,10 +32,16 @@ REQUEST: $ARGUMENTS
 
 Assess REQUEST against two axes and assign a **scale tier**:
 
-1. **Complexity (1–10)** — score the request with `/todo`'s canonical rubric (the "Complexity Score (1–10) — canonical rubric" subsection in `.claude/commands/todo.md`). Do NOT restate that rubric here — read it and apply it. Signals: files touched, new LOC, AC count, mechanical-vs-ambiguous.
-2. **Architectural reach** — does it fit inside the existing architecture, add a new feature area, or require *new* product/requirements/architecture decisions?
+1. **Complexity (1–10)** — score the request from files touched, new lines, number of criteria, and how mechanical it is:
 
-If the request is an existing checklist story that already carries a persisted `**Complexity:** {1–10}` field, read that score directly rather than re-deriving it (it was scored at authoring time — the routing signal of record).
+   | Score | Band | Signals |
+   |-------|------|---------|
+   | 1–3 | Trivial/Small | ≤2 files modified, <150 new LOC, ≤4 AC bullets, mechanical spec→code |
+   | 4–5 | Medium | ≤5 files, <500 LOC, ≤8 AC, mostly mechanical |
+   | 6–7 | Large | >5 files OR ≥500 LOC OR >8 AC, some ambiguity |
+   | 8–10 | Complex | multi-component, cross-cutting, multiple valid approaches |
+
+2. **Architectural reach** — does it fit inside the existing architecture, add a new feature area, or require *new* product/requirements/architecture decisions?
 
 ### Step 2: Map tier → pipeline depth (the documented size→depth mapping)
 
@@ -97,6 +103,5 @@ Present the routing decision and the **exact next command** to run.
 
 - **Never bypass a hard gate.** `/route` chooses an entry point; it does not pass `--yolo`, edit gate state, or wave a missing prerequisite through. A skipped *phase* (not needed at this scale) is not a skipped *gate* (a real prerequisite of the entry command).
 - **Never route deep work shallow to save time.** A new-ADR "feature" is Tier 3. Under-routing ships a product on a stub PRD — the exact failure the planning pipeline exists to prevent.
-- **Don't restate the Complexity rubric.** Reference `/todo`'s canonical rubric; duplicating it violates the three-tier "no duplication between layers" rule.
 - **Don't reinvent Claude Code primitives.** Recurrence is `/loop`, not a timer inside `/route`. The router only picks the entry; it layers on top of the existing commands, never parallel to them.
 - **Don't produce a planning artifact.** `/route` is a dispatcher — its output is a routing decision + a daily-log note, not a committed doc. No commit step.

@@ -202,17 +202,6 @@ it.each(['claude', 'codex'])('%s rendered native helper verifies a real fixture 
   } finally { tmp.cleanup(); }
 });
 
-it('workflow blocks index cascade on selected-story verification after the TODO update', () => {
-  const text = fs.readFileSync(path.resolve('.agents/skills/run-todo/references/workflow.md'), 'utf8');
-  const start = text.indexOf('**8a. Update TODO');
-  const end = text.indexOf('**8b. Cascade to master index**', start);
-  const block = text.slice(start, end);
-  expect(block).toContain('todo-completion.js --self-test');
-  expect(block).toContain('todo-completion.js "{TODO_PATH}" --stories "{comma-separated wave story IDs}"');
-  expect(block).toContain('never tick a box to tidy the table');
-  expect(block).toContain('Do not proceed to 8b');
-});
-
 // ── SF-1.1: `verify:` bindings on criterion objects ─────────────────
 //
 // Pinned contract: an AC checkbox bullet may carry `verify: <command> [=> exit N]`. The parsed
@@ -367,7 +356,7 @@ describe('review fix m6: a binding written in a variant form is BAD_VERIFY, not 
     expect(result.stories[0].criteria[1].verify).toBeUndefined();
   });
 
-  it.each(['node', 'npx', 'npm', 'git', 'pytest', 'dotnet', 'cargo', 'go'])('every allowed command head (%s) is recognised after a variant label', (head) => {
+  it.each(['node', 'npx', 'npm', 'pnpm', 'yarn', 'bun', 'git', 'pytest', 'dotnet', 'cargo', 'go'])('every allowed command head (%s) is recognised after a variant label', (head) => {
     expect(verify(story(`Then Y. Verify: ${head} something`)).errors.map(error => error.code)).toEqual(['BAD_VERIFY']);
   });
 

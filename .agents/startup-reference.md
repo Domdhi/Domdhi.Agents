@@ -42,7 +42,7 @@ Runtime tier maps live in `.agents/adapters/{runtime}/model-tiers.json`; canonic
 
 Tier column: `standard ⇡` selects `deep` for the higher-stakes cases in the role's `## Model Routing` block; `audit 🔒` retains the security tier without a cheaper override. Bare `standard` has no higher-stakes route. The adapter maps own model names; changing a map updates tokenized prose and generated role settings together.
 
-**Model hierarchy:** Main Agent plans, verifies and owns the TaskList. Subagents normally use `standard`; workflows select `deep` for new ADRs, HIGH-risk review, strategic briefs and multi-component refactors: {{model-arg:deep}}. Security review retains `audit`: {{model-arg:audit}}. The `fast` tier is not used until its bounded evaluation passes; the recorded 2026-06-02 Haiku 4.5 trial reported results it had not verified. The one exception to standard-tier subagents is the same-signature retry in `/do` and `/run-todo`: after two failures of one story with the same gate-failure signature, that story gets a single `deep`-tier subagent attempt ({{model-arg:deep}}, a fresh context carrying both signatures), logged as a raised tier; a third identical failure stops and asks the owner. A requested tier is a routing policy, not evidence of the model actually used.
+**Model hierarchy:** Main Agent plans, verifies and owns the TaskList. Subagents normally use `standard`; workflows select `deep` for new ADRs, HIGH-risk review, strategic briefs and multi-component refactors: {{model-arg:deep}}. Security review retains `audit`: {{model-arg:audit}}. The `fast` tier is not used until its bounded evaluation passes; the recorded 2026-06-02 Haiku 4.5 trial reported results it had not verified. A requested tier is a routing policy, not evidence of the model actually used.
 
 **Model Policy (two layers):** Adapter registries and tier maps supply native role defaults; canonical role frontmatter has no runtime model field. Dispatching workflows select the higher-stakes argument above or omit `model` for routine work to retain native role settings. A per-call argument overrides a native default, so never supply a cheaper override to the audit role. **Kill-switch:** for the retained Claude session-wide override, resolve the selected model from its tier map into `CLAUDE_CODE_SUBAGENT_MODEL` and set `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`; the model variable alone does not override native role defaults under the retained NA4.27 version evidence. The separate refusal-fallback control is recorded in `.agents/adapters/claude/model-tiers.json`, with dated version/documentation evidence and its limits. Keep launch overrides in the environment or Git-ignored local settings, never committed settings. The forced subagent-model override also affects the security role; never leave it enabled for a security-auditor session. Claude's `/tasks` reports the model actually used. **Review tiers:** HIGH-risk changes select `deep`; LOW/MEDIUM retain `standard`. The `--deep` backup selects the opposite tier, but distinct models are unproved when tiers resolve to the same value or both omit the argument. `--council` varies the review lens.
 
@@ -70,11 +70,11 @@ Tier column: `standard ⇡` selects `deep` for the higher-stakes cases in the ro
 - `/onboard` — Brownfield bootstrapper — reverse-engineers `architecture/overview.md` + `product/context.md`; merges CLAUDE.md additively; chains `/review:specialize`
 
 ### Build Loop (daily)
-- `/route` — **Front door — scale-adaptive planning-depth router.** Assesses a request's scale (via `/todo`'s Complexity rubric + architectural reach) and routes it to the right pipeline depth: Tier 0 trivial/bugfix → `/do`; Tier 1 feature → `/todo`→`/run-todo`; Tier 2 module → `/create:module`; Tier 3 epic/greenfield → `/create:new-project` (or `/onboard`). **Routing ≠ gate-bypass** — it picks an entry point only; downstream hard gates stay in force, every skipped phase is named, and the decision is logged to the daily log (never a `--yolo`). Chat-first, no commit.
+- `/route` — **Front door — scale-adaptive planning-depth router.** Assesses a request's scale (complexity + architectural reach) and routes it to the right pipeline depth: Tier 0 trivial/bugfix → `/do`; Tier 1 feature → `/todo`→`/run-todo`; Tier 2 module → `/create:module`; Tier 3 epic/greenfield → `/create:new-project` (or `/onboard`). **Routing ≠ gate-bypass** — it picks an entry point only; downstream hard gates stay in force, every skipped phase is named, and the decision is logged to the daily log (never a `--yolo`). Chat-first, no commit.
 - `/prime` — Load context at session start from the latest per-branch handoff (resolved via `handoff-path.js`) + git log
 - `/todo` — Create execution-ready checklist with research, AC, wave plan, self-review
-- `/do` — Execute one task: size-aware (Opus direct or Sonnet delegate) → gate → AC verify → commit
-- `/run-todo` — Execute entire checklist with wave-based execution, AC gates, auto-commit
+- `/do` — Build one item: read → test → change → check → gate → commit. `--build-only` is how `/run-todo` uses it: it stops before the gate and commit
+- `/run-todo` — Run `/do` on every story of a checklist, in parallel where it can, then gate, commit, one review, sweep. With a master index (`docs/TODO_<Project>.md`), a bare `/run-todo` or `/run-todo --project` runs the whole project: every epic in dependency order, each in its own epic run, owner-gated stories collected and never stopped on, one report at the end (`references/project-mode.md`, `project-run.js`). `--only` runs one TODO and stops
 - `/run-tests` — Manual/E2E testing with parallel playwright agents, screenshots, status protocol. **Canary Mode** (`--baseline` / `--compare {baseline.json}` / `--tolerance N`) adds post-deploy golden-signal monitoring. Full canary = `/loop 60s /run-tests --compare …` (scheduling is `/loop`'s job; no standalone `/canary`). → `docs/.output/evolution/canary/`
 - `/end` — Save handoff context → `docs/.output/handoffs/{YYYY-MM}/{stamp}-{caller}-{branch}.md`
 
@@ -111,7 +111,7 @@ Tier column: `standard ⇡` selects `deep` for the higher-stakes cases in the ro
 
 ## Document Naming
 
-All generated docs live in domain folders under `docs/` — **no underscore prefix** (the folder provides the namespace; see `docs/CLAUDE.md`). Producers: `product/brief.md` (`/create:project-brief`), `product/requirements.md` (`/create:project-requirements`), `architecture/overview.md` (`/create:project-architecture`), `design/spec.md` (`/create:project-design`), `work/backlog.md` (`/create:project-epics`), `.output/handoffs/{YYYY-MM}/{stamp}-{caller}-{branch}.md` (`/end` + `/do` + `/run-todo` + `/run-tests` + `/todo` — per-session/per-branch, resolved by `handoff-path.js`), `product/context.md` (scaffold.js), `work/timeline.md` (`/review:timeline`).
+All generated docs live in domain folders under `docs/` — **no underscore prefix** (the folder provides the namespace; see `docs/CLAUDE.md`). Producers: `product/brief.md` (`/create:project-brief`), `product/requirements.md` (`/create:project-requirements`), `architecture/overview.md` (`/create:project-architecture`), `design/spec.md` (`/create:project-design`), `work/backlog.md` (`/create:project-epics`), `.output/handoffs/{YYYY-MM}/{stamp}-{caller}-{branch}.md` (`/end` + `/run-tests` + `/todo` — per-session/per-branch, resolved by `handoff-path.js`), `product/context.md` (scaffold.js), `work/timeline.md` (`/review:timeline`).
 
 `/brainstorm` is a dynamic utility command — it always writes the seed `product/brainstorm.md`, plus topic-driven satellites (e.g. `feature-ideas.md`) as the session warrants, not a fixed schema.
 
@@ -136,7 +136,7 @@ docs/
 ├── modules/{module}/       # per-feature zoom — brief.md (+ more as earned)
 └── .output/                # generated zone (ADR 0006 lifecycle split)
     │  ── durable history — TRACKED ──
-    ├── handoffs/           # /end + /do + /run-todo + /run-tests + /todo per-session handoffs
+    ├── handoffs/           # /end + /run-tests + /todo per-session handoffs
     ├── findings/           #   reviews/ investigations/ research/
     ├── plans/              # /do + /run-todo execution plans
     ├── evolution/          #   intake/ triage/ canary/ skills/ agents/ (the post-MVP loop)
@@ -182,7 +182,7 @@ Create commands enforce prerequisite checks (real, non-template files) to preven
 
 **Gate posture (F3):** hitting a hard gate means *generate the missing prerequisite, then resume* — not bypass. Commands must never present "proceed off the stub/stale doc" or `--yolo` as the **Recommended** option in a clarifying question. **Enforcement (F8):** gate checks (the `<!-- @@template -->` first-line test) are instruction-level, not tool-enforced — they rely on the agent performing the check. `doc-drift.js`'s `isRealDoc()` is the reusable tool-checkable primitive (real doc vs scaffold stub).
 
-**Ship-token enforcement:** the commit-time ship token is tool-checked, unlike the template-stub gate above, when the commit goes through `commit.js --ship-check`: `ship-check.js` is the enforcement behind `SHIP_CHECK_OK` and `SHIP_CHECK_SKIP`. No hook forces the flag: a plain `commit.js` skips the check, so passing it is an instruction the `/do` and `/run-todo` workflows always follow, and `--sc-skip` and `shipCheck.enabled: false` are audited bypasses. `/do` and `/run-todo` commit through `commit.js --ship-check`, which refuses unless the gate evidence, the `verify:` records and the freeze baselines seal and verify against the code as committed (`SHIP_CHECK_SKIP` maps to the audited `--sc-skip` bypass).
+**Ship-token enforcement:** the commit-time ship token is tool-checked, unlike the template-stub gate above, when the commit goes through `commit.js --ship-check`: `ship-check.js` is the enforcement behind `SHIP_CHECK_OK` and `SHIP_CHECK_SKIP`. No hook forces the flag and no workflow passes it: `/do` and `/run-todo` commit with plain `commit.js` after the gate, so it applies only when a project chooses to use it. `--sc-skip` and `shipCheck.enabled: false` are its audited bypasses.
 
 ## TODO Hierarchy
 
@@ -190,7 +190,8 @@ Create commands enforce prerequisite checks (real, non-template files) to preven
 /create:project-epics       →  docs/work/backlog.md        (epic definitions — source of truth)
 /create:project-todo        →  docs/TODO_{Project}.md       (master index — epic-level status)
 /create:project-epics-todo  →  docs/work/todo/TODO_epic{NN}.md   (per-epic checklists — story tasks)
-/do | /run-todo             →  picks task, implements, updates checklists
+/run-todo                   →  runs /do on every story (in parallel where it can), gates, commits, reviews once, sweeps
+/do                         →  builds one story (or any single task)
 ```
 
 ## Build & Test Gate
@@ -290,7 +291,7 @@ After any lifecycle command that creates/modifies files, commit before reporting
 3. Do NOT push — commit locally only.
 4. Include the commit hash in the Report output.
 
-**Commit:** all `/create:*`, `/brainstorm`, `/research`, `/todo`, `/review:*` (except chat-only `/review:status` + `/review:organize`), `/investigate`, `/retro`. **Chat-only:** `/prime`, `/route`, `/review:status`, `/review:organize`. **Own commit logic:** `/do`, `/run-todo` (commit per wave).
+**Commit:** all `/create:*`, `/brainstorm`, `/research`, `/todo`, `/review:*` (except chat-only `/review:status` + `/review:organize`), `/investigate`, `/retro`. **Chat-only:** `/prime`, `/route`, `/review:status`, `/review:organize`. **Own commit logic:** `/do`, `/run-todo` (commit per group).
 
 ### Commit & PR helpers (`commit.js`, `pull-request.js`)
 
@@ -320,7 +321,7 @@ node .claude/core/memory-promoter.js scan [--top N] | mark <slug> <target>
 
 **Worktree behavior (F9, ADR 0006 Am. 2):** tracked `.memory/` JSON is checked out naturally in each linked worktree and read from the active source checkout. Ignored `.state/` parts (FTS5 index, inbox and daily logs) remain shared at the main worktree's Git-common-directory root, not a separate per-worktree index. `_lib/project-root.js` and `_lib/memory-paths.js` retain that source/state distinction. Neutral source overrides (`AGENTS_PROJECT_DIR`, `AGENT_SOURCE_ROOT`), then `CODEX_PROJECT_DIR`, then legacy `CLAUDE_PROJECT_DIR` select source context; `AGENT_SHARED_STATE_ROOT` independently overrides ignored state. Direct legacy Claude-only helpers retain their historical state-root override, while hook context derives common state and passes neutral roots. Installed code/assets resolve separately. See `.agents/adapters/codex/README.md` Context contract for exact precedence/fallbacks and native helper CLI/import behavior; do not assume a hook subprocess selects the parent runtime. Codex uses `.codex/core/`, Claude `.claude/core/`.
 
-**Acquisition:** the Main Agent writes 0–3 structured memories per session-handoff (every `/do`, `/run-todo` wave, `/run-tests`, `/todo`, `/end`) by promoting reusable-learning bullets from the session handoff it just authored, via `memory-manager.js create`. Zero extra LLM cost (it already holds context). `memory-extractor.js` is now manual/brownfield-only (ADR `docs/architecture/decisions/0001-memory-unification.md`). Assign each memory an `importance` 1–5 (creation accepts `content.importance`; storage normalizes it to top-level `importance`, with the `MEMORY_FILTERS.IMPORTANCE_DEFAULT` default) — the retention floor.
+**Acquisition:** the Main Agent writes 0–3 structured memories per session-handoff (every `/run-tests`, `/todo`, `/end`) by promoting reusable-learning bullets from the session handoff it just authored, via `memory-manager.js create`. Zero extra LLM cost (it already holds context). `memory-extractor.js` is now manual/brownfield-only (ADR `docs/architecture/decisions/0001-memory-unification.md`). Assign each memory an `importance` 1–5 (creation accepts `content.importance`; storage normalizes it to top-level `importance`, with the `MEMORY_FILTERS.IMPORTANCE_DEFAULT` default) — the retention floor.
 
 **Recall:** before working, every sub-agent searches the curated store for relevant patterns/constraints/decisions/rejected-approaches (per each agent's **Memory Recall Protocol**) — Bash-capable agents via `memory-manager.js search`, the rest via Grep over the JSON. Recall-before and capture-after are the two halves of the agent memory contract. On Claude the `memory-recall.cjs` hook also delivers relevant full memories per prompt (see "Notes store" below); agent recall stays the explicit second path.
 

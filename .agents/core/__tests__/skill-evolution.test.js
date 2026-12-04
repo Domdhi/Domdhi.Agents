@@ -1947,16 +1947,6 @@ describe('SF-4.5 F4: --since must be a date, and the consumers say which day to 
         expect(m.intake({ projectDir: proj }).signals.agentUpdates).toBe(1);
     });
 
-    it('workflows_sinceGuidance_namesTheLastDayReadInFullAndTheFingerprintDedupe', () => {
-        const evolve = fs.readFileSync(path.resolve('.agents/skills/review-evolve-skills/references/workflow.md'), 'utf8');
-        const sweep = fs.readFileSync(path.resolve('.agents/skills/sweep/references/workflow.md'), 'utf8');
-
-        expect(evolve).toMatch(/day-granular/);
-        expect(evolve).toMatch(/last day that was read in full/);
-        expect(evolve).toMatch(/exits 2/);
-        expect(sweep).toMatch(/day before the newest prior `\*-sweep\.md` date/);
-        expect(sweep).toMatch(/fingerprints in the adjudication ledger, not by `--since`/);
-    });
 });
 
 describe('SF-4.5 F5: reference detection looks at every directory between the file and its skill root', () => {

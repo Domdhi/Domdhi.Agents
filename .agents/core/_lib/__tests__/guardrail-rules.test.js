@@ -440,24 +440,30 @@ block_patterns:
         expect(rules.readOnlyPaths).toEqual([]);
     });
 
-    it('pathGuardrailHook_realShippedRulesWithAnEditorconfigException_allowsOnlyThatEdit', () => {
+    it('pathGuardrailHook_realShippedRules_lintAndFormatConfigsAreWritable_andAnExceptionLiftsOnlyItsEntry', () => {
         const shipped = fs.readFileSync(path.join(__dirname, '../../../../.agents/config/guardrail-rules.yaml'), 'utf8');
-        expect(shipped).toMatch(/^\s*- \.editorconfig\b/m);
+        expect(shipped).toMatch(/^\s*- package-lock\.json\b/m);
         tmp.write('.claude/guardrail-rules.yaml', shipped);
         const saved = process.env.CLAUDE_PROJECT_DIR;
         process.env.CLAUDE_PROJECT_DIR = tmp.root;
         const hookPath = require.resolve('../../../../.agents/hooks/path-guardrail.cjs');
         try {
-            const run = (file) => {
+            const run = (file, tool = 'Edit') => {
                 delete require.cache[hookPath];
-                return require(hookPath).processEvent({ tool_name: 'Edit', tool_input: { file_path: path.join(tmp.root, file) } });
+                return require(hookPath).processEvent({ tool_name: tool, tool_input: { file_path: path.join(tmp.root, file) } });
             };
-            expect(run('.editorconfig')).toMatchObject({ block: true });
+            // A planned story can create and edit lint and formatter configs in every naming scheme (2026-11-29).
+            for (const file of ['.prettierrc', '.prettierrc.json', '.eslintrc.json', '.editorconfig', 'eslint.config.js', 'prettier.config.js']) {
+                expect(run(file, 'Write')).toBeNull();
+                expect(run(file)).toBeNull();
+            }
+            expect(run('package-lock.json')).toMatchObject({ block: true });
             // The override file itself is read-only to agents: it cannot be written to lift its own guardrails.
             expect(run('.claude/guardrail-rules.project.yaml')).toMatchObject({ block: true });
-            override('except:\n  readOnlyPaths:\n    - .editorconfig\n');
-            expect(run('.editorconfig')).toBeNull();
-            expect(run('.eslintrc.json')).toMatchObject({ block: true });
+            expect(run('.betterleaksignore')).toMatchObject({ block: true });
+            override('except:\n  readOnlyPaths:\n    - package-lock.json\n');
+            expect(run('package-lock.json')).toBeNull();
+            expect(run('.betterleaksignore')).toMatchObject({ block: true });
             expect(run('.env')).toMatchObject({ block: true });
         } finally {
             delete require.cache[hookPath];

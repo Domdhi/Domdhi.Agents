@@ -387,15 +387,26 @@ function swallowedFilterRefusal(rest, scriptName, root) {
     return `refused: the "${scriptName}" script (${quoted(script)}) runs a package manager again, which drops ${quoted(rest[at])}, so every test would run and the filter would prove nothing; put the filter behind a second "--" (npm run ${scriptName} -- <file> -- ${rest[at]} ...)`;
 }
 
-function npxRefusal(rest, root) {
+function npxRefusal(rest, root, label = 'npx') {
     const bin = rest[0];
-    if (bin === undefined) return 'refused: npx needs the name of a binary in node_modules/.bin';
-    if (/[\\/]/.test(bin) || bin.startsWith('-') || bin === '.' || bin === '..') return `refused: npx ${quoted(bin)} is not a bare binary name`;
+    if (bin === undefined) return `refused: ${label} needs the name of a binary in node_modules/.bin`;
+    if (/[\\/]/.test(bin) || bin.startsWith('-') || bin === '.' || bin === '..') return `refused: ${label} ${quoted(bin)} is not a bare binary name`;
     if (typeof root !== 'string' || !root) return 'refused: no repository root to look up node_modules/.bin';
     const dir = path.join(root, 'node_modules', '.bin');
     const present = [bin, `${bin}.cmd`].some(name => isFile(path.join(dir, name)));
-    if (!present) return `refused: npx ${quoted(bin)} is not an executable in node_modules/.bin`;
+    if (!present) return `refused: ${label} ${quoted(bin)} is not an executable in node_modules/.bin`;
     return null;
+}
+
+/**
+ * pnpm, yarn and bun under the same rules as npm and npx: `test`, `run <script>` (with the npm option set and the
+ * swallowed-filter check) and `exec <bin>` (a binary in node_modules/.bin, as npx). Nothing else: no `install`,
+ * `dlx`, `add` or bare `<script>` shorthand, so a binding cannot change dependencies or fetch a package.
+ */
+function packageManagerRefusal(pm, rest, root) {
+    if (rest[0] === 'exec') return npxRefusal(rest.slice(1), root, `${pm} exec`);
+    const npmShaped = npmRefusal(rest, root);
+    return npmShaped ? npmShaped.replace(/\bnpm\b/g, pm) : null;
 }
 
 function gitRefusal(rest) {
@@ -425,6 +436,9 @@ function refusalReason(command, { root } = {}) {
         node: () => nodeRefusal(rest),
         npm: () => npmRefusal(rest, root),
         npx: () => npxRefusal(rest, root),
+        pnpm: () => packageManagerRefusal('pnpm', rest, root),
+        yarn: () => packageManagerRefusal('yarn', rest, root),
+        bun: () => packageManagerRefusal('bun', rest, root),
         git: () => gitRefusal(rest),
         pytest: () => scanOptions('pytest', rest, PYTEST_SPEC),
         go: () => subcommandRefusal('go', rest, GO_SUBCOMMANDS, GO_SPEC)

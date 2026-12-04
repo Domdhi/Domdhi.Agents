@@ -248,13 +248,6 @@ describe('workflow wiring', () => {
         expect(read('.agents/skills/todo/references/workflow.md')).toContain('release-slice.js "{TODO_PATH}" --strict');
     });
 
-    it('/run-todo stops at the ship gate and needs a recorded go for later stories', () => {
-        const text = read('.agents/skills/run-todo/references/workflow.md');
-        expect(text).toContain('release-slice.js "{TODO_PATH}"');
-        expect(text).toContain('#### Step 9a: Ship gate (core slice complete)');
-        expect(text).toContain('--later-approved');
-        expect(text).toContain('**Later slice go:**');
-    });
 });
 
 // Additive exports for plan-check.js (wave 2): the story-header scanner with block ends and the extra fields.

@@ -61,6 +61,9 @@ describe('parseGateArgs', () => {
     expect(parse('stop')).toMatchObject({ ok: true, command: 'stop' });
     expect(parse('stop', '--json')).toMatchObject({ ok: false });
     expect(parse('stop', 'verify-receipt')).toMatchObject({ ok: false });
+    expect(parse('verify-receipt', '--code')).toMatchObject({ ok: true, command: 'verify-receipt', code: true });
+    expect(parse('test', '--code')).toMatchObject({ ok: false });
+    expect(parse('stop', '--code')).toMatchObject({ ok: false });
   });
 });
 

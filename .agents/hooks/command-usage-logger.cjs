@@ -263,9 +263,9 @@ function processEvent(parsedJson) {
         event.wave = run.wave;
     }
 
-    // Write to JSONL — always under the resolved project root, regardless of
-    // caller CWD or anything in the event payload.
-    const jsonlPath = getJsonlPath(projectRoot, 'command-usage.jsonl');
+    // Write to JSONL under the MAIN worktree (a linked worktree's log is deleted with it),
+    // regardless of caller CWD or anything in the event payload.
+    const jsonlPath = getJsonlPath(pointerRoot(projectRoot), 'command-usage.jsonl');
 
     appendJsonl(jsonlPath, event);
 

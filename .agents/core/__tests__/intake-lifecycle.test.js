@@ -118,7 +118,7 @@ describe('authored acquisition routing; native fixture execution is covered sepa
     expect(new Set(CALLERS)).toEqual(new Set(HANDOFF_CALLERS));
   });
 
-  it.each(HANDOFF_CALLERS)('workflow_%s_resolvesExistingSharedHandoffAndDoesNotCopyLifecycleLogic', (caller) => {
+  it.each(['end', 'run-tests', 'todo'])('workflow_%s_resolvesExistingSharedHandoffAndDoesNotCopyLifecycleLogic', (caller) => {
     const workflow = source(`.agents/skills/${caller}/references/workflow.md`);
 
     expect(workflow).toMatch(/\.(?:claude|agents)\/skills\/session-handoff\/SKILL\.md/);

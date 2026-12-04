@@ -353,12 +353,12 @@ Follow the **Post-Command Commit Convention** in `.agents/startup-reference.md`.
 ```
 /specialize --fix          (once, during initial project setup)
     ↓
-/do | /run-todo            (builds code, logs agent issues to docs/.output/evolution/agents/{date}.md)
+/run-todo → /do            (builds code, logs agent issues to docs/.output/evolution/agents/{date}.md)
     ↓
 /optimize-agents --fix     (reads agent-updates/ day-files + retro findings + codebase scan,
                             fixes recurring issues, updates agent context)
     ↓
-/do | /run-todo            (agents now aligned — fewer misalignments, better prompts)
+/run-todo → /do            (agents now aligned — fewer misalignments, better prompts)
 ```
 
 **Data sources for optimization:**

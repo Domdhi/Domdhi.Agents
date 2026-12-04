@@ -10,7 +10,7 @@ argument-hint: [optional notes]
 
 Write this session's handoff — a per-session, branch-tagged file under `docs/.output/handoffs/` that `/prime` reads next session. The path is resolved by `node .claude/core/handoff-path.js write end` (see the `session-handoff` skill); per-session files are how parallel branches avoid conflicting on a single shared handoff in PRs.
 
-This is the end-of-session invocation of the handoff writer. `/do`, `/run-todo`, `/run-tests` and `/todo` also produce handoffs in their own pipelines, so `/end` after one of those is optional but gives a dedicated save point.
+This is the end-of-session invocation of the handoff writer. `/run-tests` and `/todo` also produce handoffs in their own pipelines, so `/end` after one of those is optional but gives a dedicated save point.
 
 ## Telemetry (run first)
 

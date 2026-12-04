@@ -2,7 +2,7 @@
 
 **Load this when:** executing an implementation plan with independent tasks — dispatching a fresh subagent per task with spec compliance review first, then code quality review.
 
-When to run a review (per wave, mid-epic, final) is in [review-cadence.md](review-cadence.md). "Per task" below means the unit of work you dispatch, which in a planned run is a wave's diff, not each story.
+When to run a review (once per run, at the end) is in [review-cadence.md](review-cadence.md). "Per task" below means the unit of work you dispatch, which in a planned run is the whole run's diff, not each story or wave.
 
 ---
 
@@ -25,10 +25,10 @@ Run spec compliance before code quality, and do not run code quality review whil
 3. If implementer has questions → answer before they proceed
 4. Implementer implements, tests, commits, self-reviews, reports back
 5. Dispatch spec compliance reviewer
-6. If spec reviewer finds issues → implementer fixes each one and proves it with a test (no re-review)
+6. If spec reviewer finds issues → fixed once, as review-cadence.md says (no re-review)
 7. Once spec compliance passes → dispatch code quality reviewer
-8. If code quality reviewer finds issues → implementer fixes each one and proves it with a test (no re-review)
-   - Each reviewer runs exactly once. Done = every finding fixed or recorded with a reason, each fix proven by a test, gate green (see "One review pass, then done" in `SKILL.md`).
+8. If code quality reviewer finds issues → fixed once, as review-cadence.md says (no re-review)
+   - Each reviewer runs exactly once. Done = the critical and serious findings fixed, the review's failing examples pass, gate green (see "One review pass, then done" in `SKILL.md`).
 9. Once both pass → mark task complete
 10. Repeat for next task
 11. After all tasks → dispatch final code reviewer for entire implementation
@@ -66,7 +66,7 @@ Task tool (general-purpose):
 
     Once clear on requirements:
     1. Implement exactly what the task specifies
-    2. Write tests (following TDD)
+    2. Write tests
     3. Verify implementation works
     4. Commit your work
     5. Self-review (see below)
@@ -98,7 +98,6 @@ Task tool (general-purpose):
 
     Testing:
     - Do tests verify behavior (not just mock behavior)?
-    - Did I follow TDD?
     - Are tests comprehensive?
 
     If you find issues during self-review, fix them before reporting.
@@ -226,7 +225,7 @@ Task tool (code-reviewer):
 - Skip scene-setting context (subagent needs to know where task fits)
 - Ignore subagent questions (answer before letting them proceed)
 - Accept "close enough" on spec compliance (issues found = not done)
-- Skip fixing a reviewer finding (each one is fixed and proven by a test; no second review)
+- Dispatch a second review, or fix a finding that has no failing example
 - Let implementer self-review replace actual review (both are needed)
 - Move to next task while either review has open issues
 

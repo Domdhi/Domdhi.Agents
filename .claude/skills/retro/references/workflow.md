@@ -35,17 +35,7 @@ Check for an existing `docs/.output/findings/reviews/retro-{epic-slug}.md`. An e
 
 ### 2. Review pass (main agent → code-reviewer)
 
-Skip this step with `--skip-review`, or when the plan's wave log already holds a `Review — final` entry for this epic (`/run-todo` closed it with a final review; a second review of the same scope is not run). Either way, still gather any existing review findings for the epic (a recent `docs/.output/findings/reviews/*-code-review.md`, or `/sweep` Phase 1 output) and carry them (including that final-review entry's findings) into Steps 3 and 5.
-
-Follow `.agents/skills/code-review/references/review-cadence.md`: this is the final review of finished work against its acceptance criteria. Review the epic's diff (`git diff {first}^..{last}`) grouped by seam; for a large multi-theme epic dispatch one reviewer per theme in parallel and consolidate, as `/sweep` Phase 1 does. Skip generated or vendored code. Money, authentication and access changes also get a `security-auditor` review (review-cadence firm line 2). Findings are the retro's first analytical input and feed *What Didn't Go Well*, *System Improvements* and *Code Review Findings*.
-
-- Read each story's Execution Log entry for a noted dispatch fallback ("Path A", "no subagent available", "implemented directly by main agent"). A story that shipped that way got no independent review at wave time, and an epic-wide diff review has missed real MAJOR bugs in exactly those stories. Give each such story its own review scoped to its files, and call it out in the findings table.
-- Classify risk tiers from the `code-reviewer` agent's risk map (`## Project Context > ### Risk Map`) when one exists, else treat every file as MEDIUM. Overall depth is the highest tier present (any HIGH is Deep, all MEDIUM is Standard, all LOW is Fast-Lane).
-- Model routing: overall tier HIGH passes `model: "opus"`; MEDIUM or LOW omits `model:` (the `standard` default). The reviewer auto-loads the `code-review` skill; do not paste the rubric.
-- The task prompt includes the diff, the architecture standards from `docs/architecture/overview.md` and `CLAUDE.md` (if present), relevant memory (`node .claude/core/memory-manager.js search "{domain}"`, `… list constraints`, `… list decisions`), the risk classification, and the instruction to evaluate correctness, security, performance, architecture compliance, memory-pattern compliance and test coverage, classifying findings CRITICAL > MAJOR > MINOR > NIT.
-- Consolidate the full findings table. It goes into the retro's *Code Review Findings* section; there is no separate file, which keeps review dumps out of the `retro-*.md` glob that `/review:optimize-agents` and `/review:changelog` scan.
-
-Posture: a standalone retro is bound by the operating standard (`.agents/skills/verification-before-completion/SKILL.md`, "Autonomous and batch commands") and resolves actionable findings in the same pass (Step 6.5). Under `/sweep`, which passes `--skip-review`, Phase 3 owns the fix loop and the retro stays diagnostic so nothing is fixed twice. For a deeper second opinion, run `/review:code-review --deep` or `--council` separately.
+Do not review the code again: `/run-todo` and `/do` already reviewed it once. Gather the existing findings for the epic (its plan and `docs/.output/findings/reviews/`) and use them in Steps 3 and 5. Only when the epic's code was never reviewed, and `--skip-review` was not passed, dispatch one `code-reviewer` over its diff, as `.agents/skills/code-review/references/review-cadence.md` describes.
 
 ### 3. Gather data (main agent)
 
@@ -111,7 +101,7 @@ Output template:
 | MINOR | {n} | {one-liner or —} |
 | NIT | {n} | {one-liner or —} |
 
-{List each CRITICAL and MAJOR finding in full below the table — file:line, what, why it matters. List MINOR/NIT as one line each (file:line + one-liner) — every finding nits-and-up must be visible so Step 6.5 resolves all of them; nothing is buried in a count.}
+{List each CRITICAL and MAJOR finding in full below the table — file:line, what, why it matters.}
 
 ## Metrics
 - **Commits**: {count}
@@ -170,7 +160,7 @@ A pattern `/do` created at confidence 0.6 that this epic validated is promoted t
 
 Skip this step under `/sweep` (`--skip-review` set): Phase 3 owns resolution there. Otherwise the retro is done when the worth-fixing findings are fixed, not filed:
 
-- Every review finding, CRITICAL down to NIT, is fixed and re-verified (delegate non-trivial fixes to `general-purpose`, batching small ones, as `/do` does), except the three reasons in the `code-review` skill ("One review pass, then done"): wrong, out of scope with a named follow-up, or a coverage-only `TEST-GAP` on a `standard` scope. The limit is scope, not severity: stay within the epic's changed code and skip generated or vendored artifacts.
+- Findings are handled as the `code-review` skill's `references/review-cadence.md` says. A finished epic is not reopened.
 - Mechanical doc drift from Step 4 is fixed.
 - Single-target System Improvement recs are applied unless they change a skill's or a role's behavior (Owner Decision 11). A typo, stale-pointer or pinned-text fix is applied. A skill behavior edit takes the verdict path and stays propose-only; a role behavior edit has no verdict path yet and is staged for review.
 - The code classifies a skill edit, never you. Snapshot the live skill directory and write the edited files as a candidate in a workspace (`docs/.output/evolution/skills/{date}/{skill}-workspace/` holding `skill-snapshot/` and `candidate/`), then run `node .claude/core/skill-evolution.js apply <skill> --run <workspace> --route side-door`; it writes nothing. Exit 0 with `kinds` of `typo`, `stale-pointer` or `pinned-text` is a side-door fix. Exit 1 with `failedStep: side-door` is a behavior edit: do not apply it; record it as a proposal in `docs/.output/evolution/skills/{date}/proposals.md` for `/review:evolve-skills`, whose `verdict` decides it.

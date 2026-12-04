@@ -15,7 +15,7 @@ allowed-tools: Read Grep Glob Bash
 
 Test strategy and test generation. A good result is a small set of tests that each verify an acceptance criterion or guard a real contract, fail for the reason they name, and would go red if that behavior broke. A suite that is green over a real defect is worse than a smaller one that is honest.
 
-**TDD first.** Before implementing anything, read `.claude/skills/qa-engineer/references/tdd-enforcement.md`: the Iron Law (no production code without a failing test first), Red-Green-Refactor, and the anti-patterns that let a test-after pass masquerade as test-first.
+Writing or changing tests, read `.claude/skills/qa-engineer/references/testing-anti-patterns.md`: mocks that prove nothing, test-only methods, incomplete mocks. Order does not matter: a test may come before or after its code.
 
 ## Test Strategy Template
 
@@ -146,7 +146,7 @@ expect(notify).toHaveBeenCalledTimes(1); // not 2 — one caller must lose the c
 
 Each of these produced a green suite over a real defect (the largest adopter's memory review, 2026-11).
 
-- **Prove a test can fail by injecting exactly one defect.** Break the one thing the test guards, see that test go red for the stated reason, restore, rebuild and see green. A predicted list of reds is not proof, and several defects at once hide which test caught what. After restoring a file by copying it back, touch it and rebuild: an unchanged timestamp can leave the broken build in place.
+- **A test proves something only if it can fail.** Seeing it fail on the real bug before the fix is the proof. Never break working code to make it fail: others build and test against the same checkout, and a missed restore ships the break. When the code came first, check that each assertion names the exact value the behavior must produce, and say the test was not seen failing.
 - **A helper that computes both the expected and the actual value proves nothing.** If the expectation comes from the code under test (or a copy of its logic), a bug in that logic passes. Take expected values from the spec, a literal or an independent calculation.
 - **A fake data provider cannot prove the real database's behavior.** In-memory providers and mocks skip SQL translation, constraints, collation, transactions and concurrency. A test whose claim is about a query, a constraint or a migration runs against the real engine (a container or a disposable database).
 - **Mock fixtures cannot prove a data-loading defect is fixed.** If the bug was in what was loaded (a missing include, a lazy load, a projection), load through the real path; a fixture that hands the code the fully loaded object passes either way.

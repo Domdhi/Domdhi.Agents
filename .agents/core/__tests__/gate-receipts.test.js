@@ -35,6 +35,7 @@ const state = path.join(__dirname, 'docs', '.output', '.state');
 fs.mkdirSync(state, { recursive: true });
 fs.appendFileSync(path.join(state, 'runs.log'), name + '\\n');
 if (process.env.RUNNER_EDIT === name) fs.appendFileSync(path.join(__dirname, 'docs', 'x.md'), 'edited during the run\\n');
+if (process.env.RUNNER_NOTE === name) { const notes = path.join(__dirname, 'docs', '.output', '.memory', 'notes'); fs.mkdirSync(notes, { recursive: true }); fs.appendFileSync(path.join(notes, 'n.md'), 'a note written during the run\\n'); }
 if (process.env.RUNNER_SLEEP === name) { setTimeout(() => {}, 120000); return; }
 if (name === 'build') process.exit(0);
 if (process.env.RUNNER_FAIL === name) { console.log('Failed! - Failed: 1, Passed: 4, Skipped: 1, Total: 6'); process.exit(1); }
@@ -301,6 +302,16 @@ describe('tree changed during the run (plan 5)', () => {
     const next = t.ran(['full', 'test']);
     expect(next.code, next.out).toBe(0);
     expect(next.runs).toEqual(['build', 'A', 'B', 'C']);
+  });
+
+  it('a memory note or report written during the run leaves it valid: the code it tested did not change', () => {
+    const t = makeRepo();
+    const r = t.ran(['full', 'test'], { RUNNER_NOTE: 'A' });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('only docs/.output, docs/work or TODO files changed during the run');
+    expect(t.receipt().status).toBe('passed');
+    expect(t.receipt().codeHashStart).toBe(t.receipt().codeHash);
+    expect(t.gate(['verify-receipt', '--code']).code).toBe(0);
   });
 
   it('for an adopter that has not opted in, a changed tree is recorded in the receipt but does not change the gate verdict', () => {
@@ -760,6 +771,25 @@ describe('SF-1.3 review (security M3): the receipt carries the code hash at gate
     t.write('docs/.output/plans/p.md', 'a plan written after the gate\n');
     expect(gr.codeTreeHash(t.root).hash).toBe(codeHash);
     expect(gr.verifyReceiptForRoot({ root: t.root }).ok).toBe(false);
+  });
+
+  it('verify-receipt --code accepts a report written after the gate and refuses a code edit (2026-11-29)', () => {
+    const t = makeRepo();
+    expect(t.ran(['full', 'test']).code).toBe(0);
+    t.write('docs/.output/findings/reviews/r.md', 'a review written after the gate\n');
+    expect(t.gate(['verify-receipt']).code).toBe(1);
+    const code = t.gate(['verify-receipt', '--code']);
+    expect(code.code, code.out).toBe(0);
+    expect(code.out).toMatch(/covers HEAD \w+ and code \w+/);
+    // Committing the report moves HEAD; the code is unchanged, so --code still accepts the receipt.
+    t.git('add', 'docs/.output/findings/reviews/r.md');
+    t.git('commit', '-q', '-m', 'review');
+    expect(t.gate(['verify-receipt']).code).toBe(1);
+    expect(t.gate(['verify-receipt', '--code']).code).toBe(0);
+    t.write('src/added.js', 'module.exports = 1;\n');
+    const edited = t.gate(['verify-receipt', '--code']);
+    expect(edited.code).toBe(1);
+    expect(edited.out).toMatch(/code was edited, added or removed since the gate ran/);
   });
 
   it('a code edit after the gate changes the current code hash away from the receipt', () => {

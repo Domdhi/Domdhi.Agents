@@ -92,8 +92,8 @@ Every story maps to exactly **one** dev agent at `/run-todo` time. Size each sto
 
 **Initial planning cap per story / per dev agent:**
 - **≤ 5 files MODIFIED**
-- **≤ 2 files CREATED**
-- (test files count toward these limits)
+- **≤ 2 source files CREATED**, plus **≤ 3 test files CREATED** for the story's own tests, so a new module (its file, its `index` barrel and its test) fits one story
+- **≤ 12 configuration, manifest, doc or asset files CREATED**: `package.json`, `tsconfig*.json`, `*.config.*`, `.*rc`, `.editorconfig`, `.gitignore`, `wrangler.*`, `README`, `*.md`, `index` barrels, images and fonts. A repo-setup or scaffold story creates many of these at once; they are small and mechanical, so they do not count against the source cap. `plan-check.js` applies both caps.
 
 If an initial estimate exceeds the cap, split it into coherent sub-stories partitioned by concern (e.g. service / component / wiring / test slice). During execution these estimates are not edit allowlists: follow `.agents/startup.md` for necessary file expansion, update the plan and affected checks, and split or resequence if the work has grown enough to warrant it. Parallelize only when active writers and dependencies permit.
 
@@ -148,8 +148,8 @@ Agent(
   6. Identify overlaps — which files appear in multiple changes?
   7. Build dependency graph — which changes must complete before others?
   8. **Hotspot detection:** identify any file that would be touched by 3+ stories. If ALL stories share a single hotspot file, flag the TODO as single-hotspot — Main Agent will apply the collapse shape in Phase 3.
-  9. Compute candidate wave groupings under both shapes: (a) file-overlap partitioning for concurrent writers in a shared checkout and (b) functional grouping for single-hotspot collapse. Identify shared files that need serialized edits, handoffs or separate-worktree integration. Leave the final shape decision to Main Agent.
-  10. **Shared-git-index check:** if a wave's stories each run `git mv` / `git rm` / `git add` on the same working tree, they contend on `.git/index.lock` even when their files are disjoint. Flag such a wave `git-serial`: it executes Main Agent direct and sequential, not as parallel agents, regardless of file-overlap partitioning.
+  9. Compute candidate wave groupings under both shapes: (a) grouping by what stories share (files, contracts, state) and (b) functional grouping for single-hotspot collapse. Identify shared files that need serialized edits, handoffs or separate-worktree integration. Leave the final shape decision to Main Agent.
+  10. **Shared-git-index check:** if a wave's stories each run `git mv` / `git rm` / `git add` on the same working tree, they contend on `.git/index.lock` even when their files are disjoint. Flag such a wave `git-serial`: it executes Main Agent direct and sequential, not as parallel agents, whatever the grouping.
   11. **Shared state beyond files:** stories that touch no common file can still collide: one database schema or migration sequence, globally numbered artifacts (migration, ADR or error-code numbers, ports, seed ids), shared config keys, a shared test database or fixture. Flag each such wave and name the shared resource; numbered artifacts are allocated by listing the live state when the file is written, never from the plan.
 
   Write findings to: docs/.output/.state/work/{YYYY-MM-DD}/{slug}/{HHMM}-research-codebase.md
@@ -247,15 +247,15 @@ Main Agent writes the TODO directly, not a subagent: it has the full context fro
     * [ ] {Another specific criterion} verify: {one command that proves it} => exit 0
     * [ ] {A criterion only a person or CI can check} [manual]
   * **Estimate:** {XS|S|M|L}
-  * **Complexity:** {1–10}
   * **Release:** {core | later}
   * **Risk tier:** {deep | standard} — {deep: why it is high-stakes, one line by surface, e.g. "money math" or "persisted shape"; standard: what it is, e.g. "wiring only"}
   * **Dependencies:** {None | Story X.X}
   * **After:** {optional: Story X.X, Story Y.Y this story only prefers to come after; omit the line when there is none}
   * **Files:**
     * `{exact/path/to/file}` — {what changes}
-  * **Agent budget:** {N} modified, {M} created — within ≤5/≤2 cap
-  * **Ownership:** production {agent type}; tests {owner per the repository's test-authorship rule | owning story ID}. A story whose Files match the subagent read-only tier (`guardrail:subagentReadOnlyPaths` in the guardrail rules yaml: the gate, hooks, settings, seal and receipt state, `ac-verify.js`, `commit.js` and the other judge files) names the Main Agent as its production owner, or states that the Main Agent applies a subagent's scratch-copy patch: a dispatched subagent cannot write those paths
+  * **Agent budget:** {N} modified, {M} created — within ≤5 modified / ≤2 source + ≤3 test created (+ ≤12 config, manifest, barrel, doc or asset)
+  * **Ownership:** production {agent type}; tests by the same builder. A story whose Files match the subagent read-only tier (`guardrail:subagentReadOnlyPaths` in the guardrail rules yaml: the gate, hooks, settings, seal and receipt state, `ac-verify.js`, `commit.js` and the other judge files) names the Main Agent as its production owner, or states that the Main Agent applies a subagent's scratch-copy patch: a dispatched subagent cannot write those paths
+  * **Owner-gated:** {only when the story is the owner's to do: an account, a key, a login, machine setup, DNS, a deploy, a purchase or a sign-off; one line saying exactly what the owner does}. A run never executes or waits on it: `plan-check.js` leaves it and its dependants out of the waves and `/run-todo` lists it under Owner Steps. Split a story so the agent part (code, config, docs, the request text) is its own runnable story and the owner part alone carries this field. The release story that first uses the owner's step depends on it; a build story does only when its code cannot be written without it or a requirement says to wait.
   * **Research notes:** {What currently exists, what's missing, gotchas}
   * **Premise check:** {only when the story rests on a fact about the code: the command run and its result, or `UNCHECKED — {fact}; verify first in Wave {N}`}
 
@@ -263,9 +263,9 @@ Main Agent writes the TODO directly, not a subagent: it has the full context fro
 
 ## Story Index
 
-| Story | Title | Size | Complexity | Release | Tier | Wave | Status | Dependencies |
-|-------|-------|------|-----------|---------|------|------|--------|--------------|
-| {PREFIX}-N.N | {title} | {XS/S/M/L} | {1–10} | {core/later} | {deep/standard} | {wave #} | [ ] | {deps} |
+| Story | Title | Size | Release | Tier | Wave | Status | Dependencies |
+|-------|-------|------|---------|------|------|--------|--------------|
+| {PREFIX}-N.N | {title} | {XS/S/M/L} | {core/later} | {deep/standard} | {wave #} | [ ] | {deps} |
 
 **Total: N stories (core {N}, later {N}). Estimated: ~N hours (core ~N).**
 
@@ -281,7 +281,7 @@ Every decision the owner must make that this plan can predict, so they are asked
 |---|----------|---------|----------------|--------|
 | 1 | {e.g. API scope names and who may grant them} | {A; B} | {A — why} | {story IDs} |
 
-Check each category and list what applies: **run scope** (everything not blocked by a gate, or a named subset) and **whether to continue past the ship gate** when nothing outward is left; scopes and permissions; data exposure (what is shown, shared or exported, and to whom); release order and flag defaults; sourcing, licensing and notices; migration and deploy order (who applies migrations, and when); the evidence standard for performance or acceptance claims (real data or stand-in numbers); retention and deletion.
+Check each category and list what applies: **run scope** (everything not blocked by a gate, or a named subset) and **whether to build the later slice**; scopes and permissions; data exposure (what is shown, shared or exported, and to whom); release order and flag defaults; sourcing, licensing and notices; migration and deploy order (who applies migrations, and when); the evidence standard for performance or acceptance claims (real data or stand-in numbers); retention and deletion.
 
 ---
 
@@ -296,26 +296,22 @@ Check each category and list what applies: **run scope** (everything not blocked
 
 ## Wave Plan
 
-**Shape:** {role-based | single-hotspot collapsed | file-overlap partitioned} — {one-sentence justification. If single-hotspot collapsed, also include: "Collapsed N original stories into M bundled stories by functional grouping."}
+**Shape:** {grouped by what stories share | single-hotspot collapsed} — {one-sentence justification. If single-hotspot collapsed, also include: "Collapsed N original stories into M bundled stories by functional grouping."}
 
-**Review cadence:** per-wave reviews, grouped by seam; mid-epic review after Wave {N} (the wave after which roughly half the work is done, or "none" under three waves); final review when the run completes — {one line: which waves hold `deep` stories and get the closer look, and where `security-auditor` applies per firm line 2 of the review cadence}
+### Wave 1 — {functional bundle name | independent stories}
+| Story | Agent Type | Files Owned | Budget (mod/new) |
+|-------|-----------|-------------|------------------|
+| {ID} | general-purpose | {files} | {n}/{m} |
 
-**Review groups:** {stories that share a seam, named: "{Group}: {IDs} — share {the field, contract or file}", or "none — no shared seams"}
+### Wave 2 — {next bundle | next independent group} (depends on Wave 1)
+| Story | Agent Type | Files Owned | Budget (mod/new) |
+|-------|-----------|-------------|------------------|
+| {ID} | general-purpose | {files} | {n}/{m} |
 
-### Wave 1 — {Tests | functional bundle name | independent stories}
-| Story | Agent Type | Files Owned | Budget (mod/new) | Needs QA? |
-|-------|-----------|-------------|------------------|-----------|
-| {ID} | general-purpose | {files} | {n}/{m} | Yes/No |
-
-### Wave 2 — {Code | next bundle | next independent group} (depends on Wave 1)
-| Story | Agent Type | Files Owned | Budget (mod/new) | Needs QA? |
-|-------|-----------|-------------|------------------|-----------|
-| {ID} | general-purpose | {files} | {n}/{m} | Yes/No |
-
-### Wave 3 — {Verify | final bundle | ...} (depends on Wave 2)
-| Story | Agent Type | Files Owned | Budget (mod/new) | Needs QA? |
-|-------|-----------|-------------|------------------|-----------|
-| {ID} | general-purpose | {files} | {n}/{m} | Yes/No |
+### Wave 3 — {final bundle | ...} (depends on Wave 2)
+| Story | Agent Type | Files Owned | Budget (mod/new) |
+|-------|-----------|-------------|------------------|
+| {ID} | general-purpose | {files} | {n}/{m} |
 
 ### Shared Hotspot Files
 - **`{file}`** — touched by stories {X, Y}. Record serialized edits or a writer handoff within a wave, dependency-ordered waves, or separate-worktree integration. In single-hotspot shape: expected (this is the hotspot that drove collapse). Keep the path in backticks: `plan-check.js` reads backticked paths under this heading as acknowledged hotspots, so a same-wave overlap on one is a warning plus an isolation group (never an error, even under `--strict`).
@@ -342,44 +338,26 @@ Check each category and list what applies: **run scope** (everything not blocked
 2. **Every story has a Files section** — researched starting paths, not guesses or an edit allowlist; apply the outcome-ownership contract in `.agents/startup.md` when execution discovers necessary files
 3. **Every story has Research notes** — what exists now, patterns to follow, gotchas
 4. **Every story has an Estimate** — XS (< 30 min), S (30-60 min), M (1-2 hr), L (2-4 hr)
-4b. **Every story has a Complexity score (1–10)** — the persisted routing signal `/do` reads (see Complexity Score below). Wall-clock effort (Estimate) and routing complexity are distinct: a long-but-mechanical story is high-Estimate / low-Complexity.
 5. **Story Index with wave column** — `/run-todo` reads this to know execution order. A wave number is a commitment: two stories of one declared wave that write the same file are an error in `plan-check.js --strict` (`WAVE_COLLISION`) unless that file is listed under Shared Hotspot Files, where the overlap is a warning plus an isolation group. Leave the cell `—` for a story whose wave `/run-todo` should derive: an overlap there is always a warning plus an isolation group.
-6. **Wave Plan with file ownership, QA flag, Shape line and Review cadence line** — `/run-todo` reads this directly. The Shape and Review cadence lines are required (see Wave Shape Decision and Review cadence below).
+6. **Wave Plan with file ownership and a Shape line** — `/run-todo` reads this directly (see Wave Shape Decision below).
 7. **Coordinate writes for every Shape.** Shared-checkout files have one active writer at a time; overlaps use handoffs or serialized edits within a wave, and separate worktrees may overlap with explicit integration and conflict review. In `single-hotspot collapsed` shape the hotspot file appears across waves by design. Record any coordination and verification changes when starting assignments expand.
 8. **Dependency Graph** — ASCII art showing what blocks what
 9. **No code blocks** — file paths and descriptions only; implementation is the dev agent's job
 10. **AC bullets are never stripped or summarized** — they flow verbatim into `/do` and `/run-todo`
-11. **Every story carries an Agent budget line within the planning cap** — ≤5 files modified / ≤2 files created (tests count); split larger estimates into coherent sub-stories at authoring time. Budgets size planned work, not runtime edit permissions (see Per-Agent File Budget).
+11. **Every story carries an Agent budget line within the planning cap** — ≤5 files modified / ≤2 source files and ≤3 test files created (up to 12 configuration, manifest, barrel, doc or asset files are counted separately); split larger estimates into coherent sub-stories at authoring time. Budgets size planned work, not runtime edit permissions (see Per-Agent File Budget).
 12. **Sub-story splits use sibling H2 headers (`## Story N.M.K`), never H3 nested under a wrapping H2** (see the split rule in Phase 2).
 13. **Surface the project's recurring implementation constraints in the story's Research Notes at authoring time** — any constraint that has bitten implementers ≥2 times (per memory, retros, or project CLAUDE.md) is named in each affected story, since memory recall alone has proven insufficient. Typical shapes: a per-file registration/exports step with no barrel, a write-boundary guard set to re-visit by name on every related change, an expensive (AI/embedding) call ordered after every cheap check that could obviate it.
-14. **Every story names production and test ownership, and no reviewer** — read the repository's actual test-authorship rule before assigning it; do not import another repository's rule. In this toolkit, `/run-todo` Step 2b has the Main Agent write AC tests before dev dispatch (with its documented one-round and cross-story test-ownership exceptions); dev agents own production edits. Review is planned per wave in the Wave Plan, not per story. A deviation from the actual rule is stated in the story, not hidden.
+14. **Every story names production and test ownership, and no reviewer** — the story's builder writes its tests (`/do`), unless the repository's own rules say otherwise.
 15. **Accepted evidence is portable** — accepted facts, citations, scope decisions and review evidence that execution relies on go into the TODO itself (Research notes, Key Findings) or another tracked doc. Research files under `docs/.output/.state/` are ignored scratch, never the sole execution authority a cold clone would lack.
 16. **Project constraints land in the affected stories** — when Phase 1 verified project references, name the reference paths and verified constraints in each affected story's Research notes; omit them for toolkit or unrelated stories.
 17. **Every story has a Release tag** — `core` or `later` (see Release Slices and Risk Tiers below).
-18. **Every story has a Risk tier** — `deep` (high-stakes per Risk tier below, with a one-line reason) or `standard`. `/run-todo` and `/do` size tests and the closer review from it.
-19. **Owner Decisions are listed up front** — every predictable owner decision, including run scope and whether to continue past the ship gate, with options, a recommendation and the stories it blocks. A story that depends on an open decision says `Blocked by: {decision}`. A numeric target the owner sets (performance, balance, cost, or a target measured over a batch of runs) is provisional until the untuned baseline is measured: the plan measures that before-set first and asks the question with the measurement in hand, and the decision row says "provisional until the baseline exists". A target fixed before anyone measured the starting point can be unreachable from the first run, and then the only levers left weaken what the target was meant to protect.
-20. **Seams are defined once, and the main flow is walked once** — the Seams and Main Flow section covers every shared field, contract or file that later stories consume. A seam defined twice, or differently in two stories, is the planning bug that costs review fix rounds later.
+18. **Every story has a Risk tier** — `deep` (high-stakes per Risk tier below, with a one-line reason) or `standard`. `/do` writes the failure cases for it, and `/run-todo` adds `security-auditor` to the epic's review when it touches login, permissions, secrets, payments or untrusted input.
+19. **Owner Decisions are listed up front** — every predictable owner decision, including run scope and whether to build the later slice, with options, a recommendation and the stories it blocks. A story that depends on an open decision says `Blocked by: {decision}`. A numeric target the owner sets (performance, balance, cost, or a target measured over a batch of runs) is provisional until the untuned baseline is measured: the plan measures that before-set first and asks the question with the measurement in hand, and the decision row says "provisional until the baseline exists". A target fixed before anyone measured the starting point can be unreachable from the first run, and then the only levers left weaken what the target was meant to protect.
+20. **Seams are defined once, and the main flow is walked once** — the Seams and Main Flow section covers every shared field, contract or file that later stories consume. A seam defined twice, or differently in two stories, is the planning bug that costs fixes later.
 21. **A story that rests on a fact about the code records the check that confirmed it** — the command and its result, in the story's Premise check line. A premise nobody checked is the most common cause of a mid-run deviation. When no research agent ran (a Small TODO), Main Agent runs the command itself; a fact that cannot be checked at planning time is written `UNCHECKED — {fact}; verify first in Wave {N}`.
-22. **Every testable AC carries a `verify:` binding** — written inline on the AC checkbox bullet as `verify: <command> => exit N`, one command per criterion, with `=> exit 0` as the default when the suffix is omitted. `ac-verify.js` runs it and `ship-check.js` refuses a commit while it is unmet. The command starts with an allowlisted runner (`node`, `npx`, `npm`, `git`, `pytest`, `dotnet`, `cargo`, `go`) and names the test file or script that proves the criterion. Never put a checkbox marker (square brackets around a space or an x) inside the `verify:` text: `status.js` and `metrics.js` count one unanchored on every line under a story. A criterion no command can prove (UI judgment, a visual check, an owner decision) is tagged `[manual]`, and one only CI can run is tagged `[CI-pending]`; an untagged bullet with no `verify:` is a plan defect, not a manual criterion. The lowercase ASCII `verify:` is the only binding form; a variant spelling is an error in `todo-completion.js`, not a silent manual criterion. Check the bindings without running anything: `node .claude/core/ac-verify.js list --todo "{TODO_PATH}"` prints each story's parsed bindings (AC line, command, expected exit) and whether the command policy would refuse it, and exits non-zero when any binding is malformed or would be refused (`--stories A,B` narrows it). A binding whose `missing` list is non-empty names a file that neither exists nor appears in any story's Files: an invented script or test. Rebind it to a real file, add the file to the story that writes it, or tag the criterion `[manual]`. A test-name filter needs care when the root `package.json` script itself re-invokes a package manager (for example `"test": "cd src && npm run test"`): the nested npm swallows a filter placed after one `--`, every test runs and passes, and the criterion is recorded met although the filter never applied. Write the filter after a second `--`: `verify: npm run test -- app/x.test.ts -- -t "name"`. A script that runs the runner directly (`vitest run`) takes the single-`--` form; `ac-verify.js` refuses the single-`--` form for a nested-npm script. Only the script's last command segment counts: `"test": "npm run build && vitest run"` takes the single-`--` form. `node --test` and `go test` report a name filter that matches nothing as a passing run, so `ac-verify.js` refuses `node --test-name-pattern` and `go test -run`: bind one test file (`node --test path/to/ac1.test.js`) or one package (`go test ./pkg`) per criterion.
+22. **Every testable AC carries a `verify:` binding** — written inline on the AC checkbox bullet as `verify: <command> => exit N`, one command per criterion, with `=> exit 0` as the default when the suffix is omitted. `/do` runs it before the story is done. The command starts with an allowlisted runner (`node`, `npx`, `npm`, `pnpm`, `yarn`, `bun`, `git`, `pytest`, `dotnet`, `cargo`, `go`; use the package manager the repo uses: `pnpm test`, `pnpm run <script>`, `pnpm exec <bin>`) and names the test file or script that proves the criterion. Never put a checkbox marker (square brackets around a space or an x) inside the `verify:` text: `status.js` and `metrics.js` count one unanchored on every line under a story. A criterion no command can prove (UI judgment, a visual check, an owner decision) is tagged `[manual]`, and one only CI can run is tagged `[CI-pending]`; an untagged bullet with no `verify:` is a plan defect, not a manual criterion. The lowercase ASCII `verify:` is the only binding form; a variant spelling is an error in `todo-completion.js`, not a silent manual criterion. Check the bindings without running anything: `node .claude/core/ac-verify.js list --todo "{TODO_PATH}"` prints each story's parsed bindings (AC line, command, expected exit) and whether the command policy would refuse it, and exits non-zero when any binding is malformed or would be refused (`--stories A,B` narrows it). A binding whose `missing` list is non-empty names a file that neither exists nor appears in any story's Files: an invented script or test. Rebind it to a real file, add the file to the story that writes it, or tag the criterion `[manual]`. A test-name filter needs care when the root `package.json` script itself re-invokes a package manager (for example `"test": "cd src && npm run test"`): the nested npm swallows a filter placed after one `--`, every test runs and passes, and the criterion is recorded met although the filter never applied. Write the filter after a second `--`: `verify: npm run test -- app/x.test.ts -- -t "name"`. A script that runs the runner directly (`vitest run`) takes the single-`--` form; `ac-verify.js` refuses the single-`--` form for a nested-npm script. Only the script's last command segment counts: `"test": "npm run build && vitest run"` takes the single-`--` form. `node --test` and `go test` report a name filter that matches nothing as a passing run, so `ac-verify.js` refuses `node --test-name-pattern` and `go test -run`: bind one test file (`node --test path/to/ac1.test.js`) or one package (`go test ./pkg`) per criterion.
 23. **`**Dependencies:**` means "needs output of"** — a story lists another only when it consumes something that story produces (a file, a field, a contract, a passing behavior). An ordering habit, a shared theme or "it reads better after" is not a dependency. `/run-todo` and `plan-check.js` treat every Dependencies entry as hard: the dependency sits in a strictly earlier wave and must be done before this story starts.
 24. **`**After:**` is soft ordering, never a hard dependency** — an optional line between Dependencies and Files naming stories this one merely prefers to follow, written in the nested-bullet shape of the template. It never forces a wave, never blocks a story, never raises a dependency error and is not a Story Index column (an extra column breaks the index parse); `plan-check.js` reads it only to break ties in the order of ready stories. Omit the line when nothing applies.
-
----
-
-### Complexity Score (1–10) — canonical rubric
-
-Every story carries a persisted `**Complexity:** {1–10}` field, the routing signal of record: `/do` reads it to choose Main Agent direct vs delegated (Complexity ≤5 → Main Agent direct; ≥6 → delegate), and `/review:optimize-backlog` can reason over it. Scoring at authoring time makes the size/route decision auditable instead of re-judged on every `/do` run.
-
-Score from the same signals `/do` uses to size a task: files touched, new LOC, AC-bullet count, and nature (mechanical vs ambiguous):
-
-| Score | Band | Signals |
-|-------|------|---------|
-| 1–3 | Trivial/Small | ≤2 files modified, <150 new LOC, ≤4 AC bullets, mechanical spec→code |
-| 4–5 | Medium | ≤5 files, <500 LOC, ≤8 AC, mostly mechanical |
-| 6–7 | Large | >5 files OR ≥500 LOC OR >8 AC, some ambiguity |
-| 8–10 | Complex | multi-component, cross-cutting, multiple valid approaches |
-
-Complexity is distinct from Estimate: Estimate is wall-clock effort, Complexity is routing/ambiguity, so a 2-hour purely mechanical refactor is high-Estimate, low-Complexity (≤5, stays Main Agent direct). This is the single source of truth for the score; `/create:project-epics-todo` references this rubric.
 
 ---
 
@@ -390,18 +368,16 @@ Complexity is distinct from Estimate: Estimate is wall-clock effort, Complexity 
 - Every core wave runs before the first later wave; no wave mixes the two.
 - A release, runbook or acceptance story that covers several slices is split: its core part is `core`, and each later part travels with its slice.
 - A TODO small enough to ship in one piece may be all core; say so in Release Slices ("none — single slice: {reason}") instead of tagging by habit.
-- `/run-todo` stops at a ship gate when the core slice is done and builds `later` stories only after the owner's explicit go.
+- `/run-todo` builds `later` stories only after the owner's explicit go.
 
 **Risk tier.** `deep` marks a high-stakes story: one where a mistake costs money, data or access. Data means loss, corruption or exposure of stored user data, not any write. This is the one definition; `/run-todo`, `/do` and the epic checklists point here. Write a one-line reason by surface (for example "money math", "persisted shape and validation", "who can delete", "number shown to the user", "guard on every route"). The values stay `deep` and `standard` because `release-slice.js` parses them; `deep` now means high-stakes with a stated reason. Everything else is `standard`.
 
 The `code-review` skill's `references/review-cadence.md` says what a review is for and which surfaces deserve one: code, guards and scripts, persisted shapes and input validation, offline and data-loss paths, displayed numbers, global styling, the first use of a contract. Judge by what the story can break, not by its size, its label or how important it feels. Risky stories often look like wiring (a guard added to every layout, a flag check before credentials load, a cache stamp in the worker entry, the rollback target in a runbook). Prose, docs and seed data are `standard`. When the project has a risk map (`code-review` skill, `references/playbook.md`), a HIGH-risk path is `deep`.
 
 **Pin contracts, not tuning.** Exact-value assertions belong on contracts: values that other code, other systems or users rely on (money, the output a seeded RNG gives for a seed, wire and storage formats, public signatures, access decisions, ordering guarantees). Everything else (thresholds, tuning numbers, content tables, copy, layout, config defaults, case counts) is asserted as an invariant or bound (stays in range, never negative, monotonic, the same input gives the same output), because those values are expected to change and an exact pin turns every change into a test rewrite. This applies in every tier and project, and keeps the `deep` list short in fast-iterating products (a game, a prototype) where most values are not contracts yet. For a game the strict list is seeded RNG and determinism, update ordering, currency, pause and modal state, lifecycle and disposal, and persistence; content tables, tuning numbers, effect values, layout and copy are `standard`.
-- Browser specs for layout and copy are tagged `@volatile`; per-story gates skip them and the milestone gates run them (`/run-todo` Step 5).
-- Mutation and oracle runs cover the files that carry the surface that made the story high-stakes, not its whole diff.
 - Soak and survival harnesses report a balance signal (deaths, win rate, time to clear) and fail only on crashes, hangs and broken invariants, never on balance drift.
 
-**Review cadence.** Reviews follow `references/review-cadence.md` in the `code-review` skill: per wave grouped by seam, one mid-epic and one final. `/todo` plans them: the Wave Plan's Review cadence line, review groups for stories that share a seam, and a `deep` tier with a reason where a closer look is due. No story names its own reviewer. An executing agent may raise a story's tier when it finds a reason and records it; it lowers a tier only with the owner's agreement.
+**Review.** The plan names no reviewers and no review points. `/run-todo` reviews the whole epic once, when its last wave is in (`references/review-cadence.md` in the `code-review` skill).
 
 ---
 
@@ -412,25 +388,17 @@ Choose the shape that minimizes ceremony for the TODO's story composition, then 
 **Shape A — Single-hotspot collapsed (check first).** Triggers when ALL stories would touch the same hotspot file AND no story is > M AND dependencies are strictly linear (story N depends on N−1). Collapse adjacent small stories into bundled M-size stories until there are at most 3 waves, ordered by **functional grouping** (e.g., "Layout + card shell" / "Form chrome" / "Footer + E2E coverage"), not by arbitrary story count.
 
   - Target: 2–3 bundled stories, 2–3 waves.
-  - **Required warning line in the Executive Summary:** `Wave shape: single-hotspot collapsed — collapsed {N_original} stories into {M_bundled} bundled stories by functional grouping. File-overlap partitioning would have produced {N_original} forced-serial waves.`
-  - Why: under pure file-overlap partitioning a one-hotspot TODO forces `waves = stories`, paying full per-wave machinery (commits, handoff regen, gate runs, review cycles) for no parallelism benefit.
+  - **Required warning line in the Executive Summary:** `Wave shape: single-hotspot collapsed — collapsed {N_original} stories into {M_bundled} bundled stories by functional grouping. Grouping by shared files would have produced {N_original} forced-serial waves.`
+  - Why: under pure grouping by shared files a one-hotspot TODO forces `waves = stories`, paying a gate and a commit per wave for no parallelism benefit.
   - **Planning budget still applies:** author bundles within the initial ≤5/≤2 estimate by splitting larger work into coherent stories. During execution, necessary file expansion follows `.agents/startup.md`; update estimates and resequence when needed.
 
-**Shape B — Role-based (Tests / Code / Verify) — the default for heterogeneous TODOs.** When stories span multiple files and conceptual areas and none of them qualifies for Shape A, organize as three role-scoped waves:
-  - **Wave 1 — Tests:** one story per eventual feature that authors failing tests from AC, under the repository's test-authorship rule. Coordinate shared test files before parallel dispatch.
-  - **Wave 2 — Code:** implementation stories that make the Wave 1 tests pass. Parallel dispatch uses one active writer per shared-checkout file, or separate worktrees with explicit integration and conflict review.
-  - **Wave 3 — Verify:** AC verification, E2E coverage, and the final commit; the wave's review follows the Review cadence line.
+**Shape B — Grouped by what stories share (the default).** Stories that touch the same file, or a shared field, contract or piece of state, are one bundle of at most M size, or follow one another. Stories that share nothing go in the same wave and run at once. Every story is whole: its builder writes the code and its own tests, and no wave is only tests or only code.
 
-  `/run-todo`'s per-wave TDD rhythm (Step 2b) still applies within each role-wave, with little redundancy because Wave 1 is solely about tests.
-
-**Shape C — File-overlap partitioned (fallback).** Use when neither A nor B fits: deeply interdependent stories spanning many files where role-splitting creates artificial couplings, or where story-level AC is so heterogeneous that bundling under roles would lose reviewability.
-
-**Release order applies to every shape.** Order waves so every core wave finishes before the first later wave. Shape A bundles and Shape B role-waves are formed within a slice, never across it.
+**Release order applies to every shape.** Order waves so every core wave finishes before the first later wave. Bundles are formed within a slice, never across it.
 
 **Declare the chosen shape in the Wave Plan heading** so `/run-todo` and human reviewers can see the intent:
 - `## Wave Plan` + `**Shape:** single-hotspot collapsed — ...`
-- `## Wave Plan` + `**Shape:** role-based (Tests / Code / Verify) — ...`
-- `## Wave Plan` + `**Shape:** file-overlap partitioned — ...`
+- `## Wave Plan` + `**Shape:** grouped by what stories share — ...`
 
 If the research agent flagged single-hotspot in Phase 2 and you chose a different shape, the Executive Summary must include a one-sentence rationale (e.g., "Single-hotspot detected but not collapsed because two stories are M and exceed the collapse threshold").
 
@@ -445,15 +413,15 @@ Before handing off to external review, scan your own output for plan failures an
 - [ ] Any story says "similar to Story X" without specifying exact differences
 - [ ] Any AC bullet says "properly", "correctly", "as needed", or "appropriate" without measurable criteria, or says "add error handling" without specifying which errors
 - [ ] Any `verify:` line contains a checkbox marker (square brackets around a space or an x), holds more than one command, or is written in a variant form (capital `Verify:`, a full-width colon, wrapped in backticks)
-- [ ] Any Template Rule is violated: a story missing its Files (from research, not guessed paths), Research notes, Estimate, **Complexity** score, **Agent budget**, **Ownership** line (production and test owners only; a story that names its own reviewer fails, as does a test owner contradicting the repository's actual test-authorship rule without a stated deviation), **Release** tag or **Risk tier** (a `deep` tier needs its one-line reason); an estimate above the planning cap (> 5 files modified or > 2 created) not split into coherent sub-stories
-- [ ] Wave Plan is missing the **Shape** line (role-based | single-hotspot collapsed | file-overlap partitioned), the **Review cadence** line, the **Review groups** line, or the **Critical Path & Parallel Workstreams** block; or two stories that share a seam are not in one review group
+- [ ] Any Template Rule is violated: a story missing its Files (from research, not guessed paths), Research notes, Estimate, **Agent budget**, **Ownership** line (production and test owners only; a story that names its own reviewer fails, as does a story that only writes another story's tests), **Release** tag or **Risk tier** (a `deep` tier needs its one-line reason); an estimate above the planning cap (> 5 files modified or > 2 created) not split into coherent sub-stories
+- [ ] Wave Plan is missing the **Shape** line (grouped by what stories share | single-hotspot collapsed) or the **Critical Path & Parallel Workstreams** block
 - [ ] In `single-hotspot collapsed` shape: Executive Summary is missing the required warning line (collapsed N → M stories) OR any bundled story is larger than M
 - [ ] Research Agent 1 flagged single-hotspot but Main Agent chose a different shape without a one-sentence rationale in the Executive Summary
 - [ ] A story on a high-stakes surface (see Risk tier) is tagged `standard`, or a `deep` story has no stated reason
 - [ ] The **Seams and Main Flow** section is missing, a shared field, contract or file that a later story consumes is not defined once there (or is defined differently in two stories), or the end-to-end walk has a step no story owns
 - [ ] A story rests on a fact about the code with no recorded **Premise check** (command and result)
 - [ ] The **Release Slices** section is missing, or the core slice has no "ships on its own" evidence
-- [ ] The **Owner Decisions** section is missing, a predictable decision from its category list is not in it (including run scope and continuing past the ship gate), or a decision has no recommendation or no blocked stories
+- [ ] The **Owner Decisions** section is missing, a predictable decision from its category list is not in it (including run scope and the later slice), or a decision has no recommendation or no blocked stories
 - [ ] A story incorporates, ports or vendors third-party code or data without a recorded build-vs-vendor and license decision (ADR or brief), and is not marked `Blocked by` the open decision
 - [ ] A story keeps a superseded artifact (an abandoned approach's docs, manifests or code) instead of deleting it
 
@@ -461,12 +429,12 @@ Before handing off to external review, scan your own output for plan failures an
 
 - [ ] Story/index parity — every story in the body appears in the Story Index and every index row has a body story; split sub-stories are sibling H2 headers so `status.js --regen-master` counts them
 - [ ] Dependencies — every Dependencies ID exists, and no story depends on a story in the same or a later wave
-- [ ] Budget — every Agent budget line matches its Files list and stays within ≤5 modified / ≤2 created
+- [ ] Budget — every Agent budget line matches its Files list and stays within ≤5 modified / ≤2 source / ≤3 test / ≤12 config, manifest, barrel, doc or asset created
 - [ ] Path collisions — no shared-checkout file has two active writers (shared files have handoffs/serialized edits, or a separate-worktree integration plan)
 - [ ] Forward outputs — a story that reads or edits a file another story creates sits in a later wave than its creator
 - [ ] Critical path — the stated chain is the longest dependency chain, its hours are summed story effort, and nothing reports them as elapsed time
 - [ ] Verify bindings — every testable AC has a `verify:` command or is tagged `[manual]` or `[CI-pending]`: `grep -nE '^ *\* \[ \] ' "{TODO_PATH}" | grep -vE 'verify:|\[manual\]|\[CI-pending\]'` prints nothing
-- [ ] Binding policy — `node .claude/core/ac-verify.js list --todo "{TODO_PATH}"` exits 0: every `verify:` binding parses and its command would be accepted by the ac-verify policy (it executes nothing, so a refused binding is found at authoring time rather than at `red` or `run`), and no binding reports a `missing` path
+- [ ] Binding policy — `node .claude/core/ac-verify.js list --todo "{TODO_PATH}"` exits 0: every `verify:` binding parses and its command would be accepted by the ac-verify policy (it executes nothing, so a refused binding is found at authoring time rather than mid-build), and no binding reports a `missing` path
 - [ ] Plan structure — `node .claude/core/plan-check.js "{TODO_PATH}" --strict` exits 0: story/index parity, unknown or same-wave dependencies, Files and Agent budget agreement, same-wave path collisions and forward outputs are all clean (`After` is soft ordering and never raises a finding)
 - [ ] Release slices — `node .claude/core/release-slice.js "{TODO_PATH}" --strict` exits 0: every Story Index row has a `core`/`later` Release and a `deep`/`standard` Tier, a core slice exists, no core story depends on a later story, and no later wave starts before the last core wave
 
@@ -510,13 +478,13 @@ Agent(
   ## Seams, premises and owner decisions
   7. Every field, contract or file that a later story consumes is defined once in Seams and Main Flow, with its meaning per case; walk the main flow end to end and name any step no story owns
   8. Every story that rests on a fact about the code records the check that confirmed it; spot-check two by running the command
-  9. List any owner decision a story will hit that is missing from Owner Decisions, including run scope and continuing past the ship gate
+  9. List any owner decision a story will hit that is missing from Owner Decisions, including run scope and the later slice
   10. Flag any story that brings in third-party code or data without a recorded build-vs-vendor and license decision
 
-  ## Release, risk and review cadence
+  ## Release and risk
   11. The core slice can ship and be used on its own; flag later-tagged work the core needs, and core-tagged work it does not
   12. Every high-stakes story (per Risk tier) is `deep` with a one-line reason, and a `deep` with no reason is wrong, including wiring-shaped stories on the shared request pipeline, release flags or rollback procedure; docs, evidence compilation and UI copy are `standard`
-  13. The Review cadence line and review groups fit `references/review-cadence.md` in the `code-review` skill, and no story names its own reviewer
+  13. No story names its own reviewer and no wave plans a review
 
   Write findings to: docs/.output/.state/work/{YYYY-MM-DD}/{slug}/{HHMM}-review.md
   DO NOT edit the TODO file.
@@ -539,9 +507,8 @@ Read the review findings and decide what to accept. Apply accepted findings to t
 ## /todo Complete
 
 **TODO:** {path} ({N} stories, ~{N} estimated hours)
-**Release slices:** core {N} stories (~{N} h) → ship gate → later {N} stories (~{N} h)
+**Release slices:** core {N} stories (~{N} h), later {N} stories (~{N} h, on the owner's go)
 **Risk tiers:** deep (high-stakes) {N}, standard {N}
-**Review cadence:** per wave, mid-epic after Wave {N} or none, final; review groups {N}
 **Owner decisions:** {N} recorded; `/run-todo` asks them in one round before Wave 1
 **Research:** `docs/.output/.state/work/{YYYY-MM-DD}/{slug}/` ({N} files)
 

@@ -207,6 +207,45 @@ describe('canonical shared updates', () => {
     expect(run().status).toBe(0);
   });
 
+  it('update_writesThePrettierignoreBlockOnlyInAProjectThatUsesPrettier_andKeepsTheProjectsOwnLines (2026-11-29)', () => {
+    const { source, target } = seed();
+    tmp.write('source/.claude/templates/root/prettierignore', '.agents/\n.claude/\nCLAUDE.md\nAGENTS.md\n');
+    update(source, target);
+    expect(fs.existsSync(path.join(target, '.prettierignore'))).toBe(false);
+
+    tmp.write('target with spaces/package.json', JSON.stringify({ devDependencies: { prettier: '3.6.0' } }));
+    tmp.write('target with spaces/.prettierignore', 'pnpm-lock.yaml\n');
+    update(source, target);
+    const text = fs.readFileSync(path.join(target, '.prettierignore'), 'utf8');
+    expect(text).toMatch(/^pnpm-lock\.yaml\n/);
+    expect(text).toContain('# === Domdhi.Agents managed block');
+    expect(text).toContain('CLAUDE.md\nAGENTS.md');
+    update(source, target);
+    expect(fs.readFileSync(path.join(target, '.prettierignore'), 'utf8')).toBe(text);
+  });
+
+  it('update_nativeRoleStillHoldingARetiredDefault_takesTheCurrentDefault_andAProjectChoiceIsKept (2026-11-29)', () => {
+    const { source, target } = seed();
+    tmp.write('source/.claude/shared-agents.json', JSON.stringify({ roles: {
+      'qa-engineer': { model: 'sonnet' },
+      'project-planner': { model: 'sonnet', tools: 'Read, Write, Edit, Bash, Grep, Glob', memory: 'project' },
+    } }) + '\n');
+    // A stale copy of the old default, with the project's own model choice beside it.
+    tmp.write('target with spaces/.claude/shared-agents.json', JSON.stringify({ roles: {
+      'project-planner': { model: 'inherit', tools: 'Read, Write, Edit, Grep, Glob', memory: 'project' },
+    } }) + '\n');
+    update(source, target);
+    const planner = JSON.parse(fs.readFileSync(path.join(target, '.claude/shared-agents.json'), 'utf8')).roles['project-planner'];
+    expect(planner).toEqual({ model: 'inherit', tools: 'Read, Write, Edit, Bash, Grep, Glob', memory: 'project' });
+
+    // A tool list the project wrote itself is never replaced.
+    tmp.write('target with spaces/.claude/shared-agents.json', JSON.stringify({ roles: {
+      'project-planner': { model: 'sonnet', tools: 'Read, Grep', memory: 'project' },
+    } }) + '\n');
+    update(source, target);
+    expect(JSON.parse(fs.readFileSync(path.join(target, '.claude/shared-agents.json'), 'utf8')).roles['project-planner'].tools).toBe('Read, Grep');
+  });
+
   it('update_sharedChanges_preservesIdentityContextSkillFencesAndLocalSettingsInBothRuntimes', () => {
     const { source, target } = seed(); update(source, target);
     const rolePath = path.join(target, '.agents/roles/qa-engineer.md');
@@ -1380,7 +1419,7 @@ describe('listSkillDirs', () => {
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const UPDATE_ENTRIES = ['.agents/core/template-updater.js', '.claude/core/template-updater.js', '.codex/core/template-updater.js'];
-const EXPECTED_UPDATE_SCOPE = ['.agents', '.claude', '.codex', '.gitignore', 'AGENTS.md', 'CLAUDE.md'];
+const EXPECTED_UPDATE_SCOPE = ['.agents', '.claude', '.codex', '.gitignore', '.prettierignore', 'AGENTS.md', 'CLAUDE.md'];
 
 function cliEnv(extra = {}) {
   const env = { ...process.env };

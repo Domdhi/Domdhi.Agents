@@ -142,7 +142,7 @@ Follow the **Post-Command Commit Convention** in `.agents/startup-reference.md`.
 **Estimated complexity:** {Low/Medium/High}
 
 **Committed**: {hash} — `docs: /create:module — {summary}`
-**Next step:** Run `/do` to begin implementation — checklist at docs/work/todo/TODO_{ModuleName}.md
+**Next step:** Run `/run-todo` on it to build it, or `/do` for one story — checklist at docs/work/todo/TODO_{ModuleName}.md
 ```
 
 ## Anti-Patterns
@@ -151,7 +151,7 @@ Follow the **Post-Command Commit Convention** in `.agents/startup-reference.md`.
 - **DO NOT let agents see each other's opinions** — each stakeholder must argue independently
 - **DO NOT skip documentation** — the docs ARE the spec; without them, `/do` has no context
 - **DO NOT create shallow TODOs** — every phase needs enough detail for an agent to execute without ambiguity
-- **DO NOT auto-implement** — this command produces a plan and TODO, not code. Implementation happens via `/do`
+- **DO NOT auto-implement** — this command produces a plan and TODO, not code. Implementation happens via `/run-todo` and `/do`
 
 ## Examples
 

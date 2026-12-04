@@ -96,8 +96,8 @@ Use the Task tool with `subagent_type: "project-planner"`.
 5. Optimization data (critical path, parallel tracks, bottlenecks)
 6. The `project-planner` agent auto-loads the `project-planning` skill via frontmatter.
 7. Instruction to follow the checklist template from `/todo` command format
-9. The repository's actual test-authorship rule, read before dispatch (in this toolkit, `/run-todo` Step 2b: the Main Agent writes AC tests before dev dispatch, with its documented one-round exceptions), so each story's Ownership line matches it
-10. A `verify:` binding on every testable acceptance criterion, per `/todo` Template Rule 22: the criterion is a checkbox bullet, its text copied verbatim from `backlog.md`, then ` verify: {command} => exit 0`. The command names the test file the story will create, at the path the architecture and the story's Files imply, and follows the project's own test command shape (read the `package.json` scripts: a script that re-invokes a package manager takes the double-`--` filter form Rule 22 describes). A criterion no command can prove is tagged `[manual]`, one only CI can run `[CI-pending]`
+8. Each story's builder writes its own tests (`/do`), unless the repository's own rules say otherwise; the Ownership line says which
+9. A `verify:` binding on every testable acceptance criterion, per `/todo` Template Rule 22: the criterion is a checkbox bullet, its text copied verbatim from `backlog.md`, then ` verify: {command} => exit 0`. The command names the test file the story will create, at the path the architecture and the story's Files imply, and follows the project's own test command shape (read the `package.json` scripts: a script that re-invokes a package manager takes the double-`--` filter form Rule 22 describes). A criterion no command can prove is tagged `[manual]`, one only CI can run `[CI-pending]`
 
 **The agent must produce a checklist following the `/todo` template structure:**
 
@@ -156,10 +156,6 @@ and conflict review. Respect actual dependency order across waves.
 | 2 | {N}.{x} | direct / parallel | {files} |
 | 3 | {N}.{y} + {N}.{z} | parallel (disjoint surfaces) | {y: files} \| {z: files} |
 
-**Review cadence:** {per-wave reviews grouped by seam; mid-epic review after Wave {N} (the wave after which roughly half the work is done), or none under three waves; final review when the run completes; which waves hold `deep` stories} — planned as in `/todo` (Wave Plan; `references/review-cadence.md` in the `code-review` skill).
-
-**Review groups:** {stories that share a seam, named, or "none"}
-
 > If two stories share a file (e.g. both edit `content.js`), record the handoff,
 > serialized edits or separate-worktree integration explicitly. A shared file
 > alone does not force another wave or forbid necessary file expansion.
@@ -183,17 +179,6 @@ and conflict review. Respect actual dependency order across waves.
 ## Key Decisions
 
 (Decisions will be logged as they occur during implementation)
-
----
-
-## AI Task Management Protocol
-
-1. **Review Current State:** Examine the entire TO-DO list.
-2. **Identify Progress:** Note which tasks are marked as `[x]` (Completed) and which are `[ ]` (Pending).
-3. **Prioritize & Select:** Choose the next logical `[ ]` task to address based on dependency order.
-4. **Execute Task:** Perform the development work required.
-5. **Update TO-DO List:** Upon completion, change the task's status to `[x]`.
-6. **Document Changes:** Update relevant documentation.
 
 ---
 
@@ -228,10 +213,9 @@ and conflict review. Respect actual dependency order across waves.
 **Track:** {A (track name)}
 **Domain:** {Backend|Frontend|DevOps|...}
 **Estimate:** {S|M|L|XL}
-**Complexity:** {1–10}  <!-- persisted routing signal `/do` reads; score per the canonical rubric in `/todo` (≤5 → Opus-direct, ≥6 → Sonnet-delegate). Distinct from Estimate (wall-clock effort). -->
 **Release:** {core | later}
 **Risk tier:** {deep | standard} — {deep: one-line reason it is high-stakes, per `/todo` Risk tier; standard: what it is}
-**Ownership:** production {agent type}; tests {owner per the repository's test-authorship rule | owning story ID}
+**Ownership:** production {agent type}; tests by the same builder
 **Premise check:** {only when the story rests on a fact about the code: the command run and its result, or `UNCHECKED — {fact}; verify first in Wave {N}`}
 
 **As a** {persona}, **I want** {capability}, **So that** {benefit}.
@@ -285,12 +269,12 @@ After the agent completes, verify:
 - Stories are in dependency-optimized order
 - Acceptance criteria match `backlog.md` (not invented): compare the criterion text before ` verify:` or before its `[manual]`/`[CI-pending]` tag
 - Every acceptance criterion is a checkbox bullet with a `verify:` binding or a `[manual]`/`[CI-pending]` tag (Tasks checkboxes are exempt): `awk '/^\*\*Acceptance Criteria:\*\*/{a=1;next} /^\*\*|^#|^---/{a=0} a && /^ *- \[ \] / && !/verify:|\[manual\]|\[CI-pending\]/' "{checklist}"` prints nothing
-- Binding policy: `node .claude/core/ac-verify.js list --todo "{checklist}"` exits 0. It parses only and runs nothing: every binding parses and its command would be accepted at `red` and `run`, and no binding reports a `missing` path (a file that neither exists nor appears in any story's Files: rebind it, list it in the story that writes it, or tag the criterion `[manual]`)
+- Binding policy: `node .claude/core/ac-verify.js list --todo "{checklist}"` exits 0. It parses only and runs nothing: every binding parses and its command would be accepted, and no binding reports a `missing` path (a file that neither exists nor appears in any story's Files: rebind it, list it in the story that writes it, or tag the criterion `[manual]`)
 - No code blocks or implementation examples (WHAT, not HOW)
 - Required sections all present (Execution Log, Key Decisions, Validation, Work Doc References)
-- Every story has an Ownership line (production and test owners only, no reviewer) consistent with the repository's actual test-authorship rule
-- The Wave Plan has its Review cadence and Review groups lines, and a Seams and Main Flow section exists, per `/todo`
-- Mechanical plan checks pass: every Dependencies/Unblocks ID exists, no wave depends on a later wave, no file is owned by two stories in one wave, and a story that consumes a file another story creates sits in a later wave. These are structural checks, not proof that any AC is met; critical-path hours are effort, not elapsed time
+- Every story has an Ownership line (production and test owners only, no reviewer)
+- A Seams and Main Flow section exists, per `/todo`
+- Mechanical plan checks pass: `node .claude/core/plan-check.js "{checklist}" --strict` exits 0. It checks that every Dependencies/Unblocks ID exists, no wave depends on a later wave, no file is owned by two stories in one wave, a story that consumes a file another story creates sits in a later wave, every story is within its file budget, and no story lists a file the run is forbidden to write (`UNWRITABLE_FILE`: a secret, a VCS internal, the guardrail's own override or a secret-scan suppression list). A story the executing workflow cannot finish is a plan defect fixed here, never found mid-run. These are structural checks, not proof that any AC is met; critical-path hours are effort, not elapsed time
 - If issues found, delegate back to agent to fix
 
 ### 7. Commit (main agent)
@@ -310,7 +294,7 @@ Follow the **Post-Command Commit Convention** in `.agents/startup-reference.md`.
 **Bottleneck stories**: {count}
 
 **Committed**: {hash} — `docs: /create:project-epics-todo — Epic {N}: {name}`
-**Next step**: Run `/do` to implement the first available story, or `/create:project-epics-todo {N+1}` for the next epic. Each testable criterion carries a `verify:` binding (rule 9), so `/do` and `/run-todo` record each binding red, freeze it and run it before the commit; a `[manual]` criterion is checked by a person.
+**Next step**: Run `/run-todo {N}` to build the epic, or `/do {story}` for one story. Each testable criterion carries a `verify:` binding, which `/do` runs before the story is done; a `[manual]` criterion is checked by a person.
 ```
 
 ## Output Rules
@@ -322,10 +306,10 @@ Follow the **Post-Command Commit Convention** in `.agents/startup-reference.md`.
 5. Focus on WHAT to do, not HOW to do it
 6. Include ALL sections even if empty (for consistency with `/do` and `/review:organize`)
 7. **Stories MUST be in dependency-optimized order**
-8. **Every story MUST include Dependencies, Unblocks, Track, Domain, Estimate, and Complexity metadata** (Complexity = the 1–10 routing score `/do` reads — score it per the canonical rubric in `/todo`, never restate that rubric here)
+8. **Every story MUST include Dependencies, Unblocks, Track, Domain and Estimate metadata**
 9. Acceptance criteria MUST match `backlog.md` exactly — do not paraphrase or invent new ones. Each criterion is a checkbox bullet: the backlog text verbatim, then its `verify:` binding or a `[manual]`/`[CI-pending]` tag, per `/todo` Template Rule 22 (never restated here). The match compares only the text before ` verify:` or the tag. `verify:` lives in the checklist only, never in `backlog.md`, so the backlog AC stays the source text
-10. **Every story MUST include an Ownership line** naming production and test ownership per the repository's actual test-authorship rule, and no reviewer: review is planned per wave (see `/todo` Template Rules and Review cadence)
+10. **Every story MUST include an Ownership line** naming production and test ownership, and no reviewer: `/run-todo` reviews the epic once, at the end
 11. **Every story MUST include a Release tag and a Risk tier** — `core`/`later` and `deep`/`standard`, decided with the rubric in `/todo` (Release Slices and Risk Tiers; `deep` means high-stakes with a one-line reason), never restated here. Across all epics, the core slice must ship on its own: no core story depends on a later story in any epic. Check each checklist with `node .claude/core/release-slice.js {checklist} --strict --deps-from {every other epic checklist of the feature}`; an all-later epic is valid when a sibling holds the core.
-12. **No second status tracker.** If the epics need a cross-file execution guide, it holds only the static dependency graph, the release slices and the gate list. It has no status, commit or receipt columns: story status lives in the checklists and wave results live in the `/run-todo` plan's Wave Execution Log. Do not ask for per-story receipt files; a receipt is written only when an AC's evidence cannot fit a log line (a SQL proof transcript, a browser run).
-13. **Owner decisions and sourcing come from `/todo`'s rules** — each checklist lists its predictable owner decisions, including run scope and continuing past the ship gate, in an `## Owner Decisions` section, and no story incorporates third-party code or data before its build-vs-vendor and license decision is recorded (see `/todo` Phase 1 Step 3 and Template Rule 19; never restate them here).
+12. **No second status tracker.** If the epics need a cross-file execution guide, it holds only the static dependency graph, the release slices and the gate list. It has no status, commit or receipt columns: story status lives in the checklists and results live in the `/run-todo` plan. Do not ask for per-story receipt files.
+13. **Owner decisions and sourcing come from `/todo`'s rules** — each checklist lists its predictable owner decisions, including run scope and the later slice, in an `## Owner Decisions` section, and no story incorporates third-party code or data before its build-vs-vendor and license decision is recorded (see `/todo` Phase 1 Step 3 and Template Rule 19; never restate them here).
 14. **Every story MAY carry an optional `**After:**` line** — directly after Dependencies, for stories it only prefers to follow. Its definition and limits live in `/todo` (Template Rules); never restate them here.

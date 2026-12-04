@@ -854,7 +854,7 @@ describe.skipIf(!canSymlink)('writeMergeNotes — symlink-safe append (M2)', () 
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const INSTALL_ENTRIES = ['.agents/core/install.js', '.claude/core/install.js', '.codex/core/install.js'];
-const EXPECTED_INSTALL_SCOPE = ['.agents', '.claude', '.codex', '.gitignore', '.playwright', 'AGENTS.md', 'CLAUDE.md', 'docs'];
+const EXPECTED_INSTALL_SCOPE = ['.agents', '.claude', '.codex', '.gitignore', '.playwright', '.prettierignore', 'AGENTS.md', 'CLAUDE.md', 'docs'];
 
 function productionEngineCallers(sourceRoot) {
   const callers = [];

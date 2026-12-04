@@ -141,7 +141,7 @@ Ready to implement <feature-name>
 
 ## Per-writer worktrees in a wave
 
-`/run-todo` gives each overlapping writer of a wave its own worktree (`run-todo` workflow, Step 3 Path B, "Worktree isolation"). A writer worktree differs from a feature worktree in four ways:
+`/run-todo` gives each overlapping writer of a wave its own worktree (`run-todo`, `references/worktrees.md`). A writer worktree differs from a feature worktree in four ways:
 
 - **Base is local HEAD, not the remote default.** Dependent stories must see earlier unpushed waves, so skip the origin-first chain of Creation Step 2 and create `git worktree add -b "wave-{N}-{ID}" "$path" HEAD`. `path` still follows Directory Selection (the sibling root or an absolute `AGENTS_WORKTREE_ROOT`). Claude Code's own worktree creation and its Agent `isolation: "worktree"` parameter start from the remote default branch or an unverified commit, so the wave creates these worktrees explicitly.
 - **Resolve the root from the worktree's cwd.** Inside a worktree `git rev-parse --show-toplevel` is the worktree and `git rev-parse --path-format=absolute --git-common-dir` points at the main checkout's `.git`. A command that must act on the writer's files resolves its root from that cwd, not `CLAUDE_PROJECT_DIR`, which keeps naming the main checkout. Ignored state under `docs/.output/.state/` (telemetry, memory index) resolves to the main checkout from every worktree, while tracked files and gate receipts are per worktree: run gates only in the main checkout.
