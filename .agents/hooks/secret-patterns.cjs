@@ -275,9 +275,15 @@ function isTestFilePath(filePath) {
     return TEST_FILE_PATTERNS.some(pattern => pattern.test(normalized));
 }
 
+// Placeholder templates by convention (the guardrail already treats these names as free). They
+// stay out of the filename gate only: their CONTENT is still scanned, so a real key written into
+// .env.example is still caught.
+const ENV_TEMPLATE_BASENAME = /^\.env\.(?:example|sample|template)$/;
+
 function isHighRiskFile(filePath) {
     const basename = path.basename(filePath);
     const normalized = filePath.replace(/\\/g, '/');
+    if (ENV_TEMPLATE_BASENAME.test(basename)) return false;
     return HIGH_RISK_BASENAMES.some(p => p.test(basename))
         || HIGH_RISK_PATHS.some(p => p.test(normalized));
 }

@@ -200,6 +200,26 @@ describe('processEvent', () => {
             expect(result.feedback).toContain('Sensitive file type');
         });
 
+        it('isHighRiskFile_envTemplates_notFlaggedButRealEnvFilesStillAre', () => {
+            const { isHighRiskFile } = require('../../../.agents/hooks/secret-patterns.cjs');
+            for (const name of ['.env.example', 'apps/web/.env.sample', '.env.template']) {
+                expect(isHighRiskFile(name)).toBe(false);
+            }
+            for (const name of ['.env', '.env.local', '.env.production', '.env.example.bak', 'config/.env.staging']) {
+                expect(isHighRiskFile(name)).toBe(true);
+            }
+        });
+
+        it('processEvent_realKeyWrittenToEnvExample_stillBlockedByContentScan', () => {
+            const event = {
+                tool_name: 'Write',
+                tool_input: { file_path: '.env.example', content: 'AWS_ACCESS_KEY_ID=' + fakeAwsKeyNotPlaceholder() + '\n' },
+            };
+            const result = processEvent(event);
+            expect(result).not.toBeNull();
+            expect(result.feedback).not.toContain('Sensitive file type');
+        });
+
         it('processEvent_emptyContentWrite_returnsNull', () => {
             // Truly empty content has never been scanned — preserve that.
             const event = {
